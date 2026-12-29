@@ -6,6 +6,7 @@
 - [x] Clean emerald dashboard with interactive Leaflet map, responsive mobile menu & dark/light themes
 - [x] Discount & membership engine (`Europe/Stockholm` campaign expiration)
 - [x] Fuel Log & Driving Analytics (`L/10km`, 2-of-3 solver, receipt paste parser, CSV import/export)
+- [x] Optional Fuel Log photo OCR (`receipt_ocr.py`, Gemini Flash / OpenAI-compatible, client-side resize + EXIF date)
 - [x] Searchable on-demand Sweden location picker, browser GPS button & route corridor lookup
 - [x] History v2: 20-year EU WOB / OKQ8 benchmarks, tax wedge, curated events & seasonality stats
 - [x] My Vehicle tab: offline CC BY 4.0 catalog (26,335 variants), personalized cost dashboard & detour calculator

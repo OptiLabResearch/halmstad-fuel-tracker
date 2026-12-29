@@ -24,6 +24,7 @@ from .db import Database
 from .fuel_log import normalize_fill_up
 from .models import FUEL_TYPES
 from .net import OutboundPolicyError
+from .receipt_ocr import OcrError, check_ocr_rate_limit, get_ocr_status, scan_fuel_images
 from .service import FuelTrackerService
 from .vehicles import compute_detour_check
 
@@ -124,6 +125,15 @@ class CorridorIn(BaseModel):
 
 class ReceiptTextIn(BaseModel):
     text: str = Field(..., min_length=5, max_length=10000)
+
+
+class ScanImageItem(BaseModel):
+    data_base64: str = Field(..., min_length=16, max_length=6_000_000)
+    mime_type: str = Field("image/jpeg", max_length=40)
+
+
+class ScanImagesIn(BaseModel):
+    images: list[ScanImageItem] = Field(..., min_length=1, max_length=4)
 
 
 class UserVehicleIn(BaseModel):
@@ -654,6 +664,30 @@ def create_app(
     @application.post("/api/fuel-log/parse-receipt", tags=["fuel-log"])
     async def parse_receipt_text(payload: ReceiptTextIn):
         return parse_receipt_payload(payload.text)
+
+    @application.get("/api/fuel-log/ocr-status", tags=["fuel-log"])
+    async def fuel_log_ocr_status():
+        return get_ocr_status(cfg)
+
+    @application.post("/api/fuel-log/scan-images", tags=["fuel-log"], dependencies=[Depends(require_admin)])
+    async def scan_fuel_log_images(payload: ScanImagesIn):
+        if not check_ocr_rate_limit():
+            raise HTTPException(status_code=429, detail="Too many photo scans in a short time. Please wait a minute.")
+        # Grab latest logged odometer reading for sanity comparison (never modifies DB)
+        latest_odo = None
+        for row in svc.db.list_fill_ups():
+            if not row.get("is_sample") and row.get("odometer_km") is not None:
+                latest_odo = float(row["odometer_km"])
+                break
+        try:
+            items = [(img.data_base64, img.mime_type) for img in payload.images]
+            return await scan_fuel_images(items, cfg, latest_odometer_km=latest_odo)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc))
+        except OutboundPolicyError as exc:
+            raise HTTPException(status_code=400, detail=str(exc))
+        except OcrError as exc:
+            raise HTTPException(status_code=exc.status_code, detail=str(exc))
 
     @application.get("/api/fuel-log", tags=["fuel-log"])
     async def list_fuel_log(

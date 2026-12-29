@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-12-29 — Fuel Log Photo OCR (Optional)
+- Added optional multimodal Vision OCR (`backend/app/receipt_ocr.py`, zero new Python dependencies) supporting 1–2 photos of Swedish fuel pump displays, receipts, app screenshots, and car dashboard odometers.
+- Uses **Gemini Flash-Lite** (`gemini-3.5-flash-lite`, with automatic fallback to `gemini-3.1-flash-lite` on transient 429/503/timeout) or any OpenAI-compatible HTTPS vision endpoint; strictly disabled unless `GEMINI_API_KEY` / `FUEL_OCR_API_KEY` (or `FUEL_OCR_BASE_URL`) is configured.
+- Added `GET /api/fuel-log/ocr-status` and rate-limited `POST /api/fuel-log/scan-images` with magic-byte validation, in-memory processing (no disk/DB photo storage), Swedish number/fuel normalization, math reconciliation, and odometer-vs-trip-meter sanity warnings.
+- Added **Scan photo(s)** UI bar in Quick Log Fill-up with client-side canvas resizing (max 1600px JPEG, strips GPS/EXIF after extracting capture timestamp as fallback date), thumbnail previews, 2nd-photo merge mode, autofill highlights, and warning banner (`styles.css` / `app.js` / `index.html` `?v=13`).
+- Added unit tests in `backend/tests/test_receipt_ocr.py`.
+
 ## 2026-12-29 — Open-Source Distribution Preparation
 - Prepared repository for public self-hosted GitHub release: added MIT `LICENSE`, `THIRD_PARTY_NOTICES.md`, documented `.env.example`, and multi-arch (`linux/amd64`, `linux/arm64`) GitHub Actions GHCR publish workflow (`.github/workflows/docker-publish.yml`).
 - Hardened `Dockerfile` (OCI labels, `PYTHONPATH=/app/backend`, non-root `uid 1000`) and created clean, portable `docker-compose.yml` (personal host overrides separated into gitignored `docker-compose.override.yml`).

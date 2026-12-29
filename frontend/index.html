@@ -12,7 +12,7 @@
   <link rel="manifest" href="./static/manifest.webmanifest" />
   <meta name="theme-color" content="#0f766e" />
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
-  <link rel="stylesheet" href="./static/styles.css?v=12" />
+  <link rel="stylesheet" href="./static/styles.css?v=13" />
 </head>
 <body>
   <header class="topbar">
@@ -455,6 +455,24 @@
         <div class="card-head">
           <h2 class="card-title">Quick Log Fill-up</h2>
           <span class="muted-sm">Enter any 2 of Litres, Eff. Price/L, or Total Paid — the 3rd fills automatically</span>
+        </div>
+        <div id="scanPhotoBar" class="scan-bar hidden">
+          <div class="scan-actions">
+            <input type="file" id="scanPhotosInput" accept="image/*" multiple class="hidden" />
+            <button type="button" id="scanPhotosBtn" class="btn btn-ghost btn-sm scan-btn">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"></path>
+                <circle cx="12" cy="13" r="4"></circle>
+              </svg>
+              <span id="scanPhotosBtnText">Scan photo(s)</span>
+            </button>
+            <span class="muted-sm scan-hint">Pump display, receipt, app screenshot, or dashboard (up to 2)</span>
+          </div>
+          <div id="scanThumbsWrap" class="scan-thumbs-wrap hidden">
+            <div id="scanThumbs" class="scan-thumbs"></div>
+            <button type="button" id="scanClearBtn" class="btn btn-ghost btn-sm">Clear</button>
+          </div>
+          <div id="scanStatus" class="scan-status hidden" role="status" aria-live="polite"></div>
         </div>
         <form id="fuelLogForm" class="form-grid">
           <label class="field"><span>Date & time</span><input type="datetime-local" id="flDate" required /></label>
@@ -1078,6 +1096,6 @@
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js" crossorigin=""></script>
   <script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-annotation@3.1.0/dist/chartjs-plugin-annotation.min.js" crossorigin=""></script>
-  <script src="./static/app.js?v=12"></script>
+  <script src="./static/app.js?v=13"></script>
 </body>
 </html>

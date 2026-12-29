@@ -113,6 +113,10 @@ Copy `.env.example` to `.env` and customize as needed. All variables have safe d
 | `FUEL_TOMTOM_MONTHLY_LIMIT` | `200` | Hard monthly local call cap for TomTom. |
 | `FUEL_GOOGLE_STORE_HISTORY` | `false` | Keeps Google prices in memory only (6h TTL) by default to respect Google Maps Platform Terms. |
 | `TELEGRAM_BOT_TOKEN` / `TELEGRAM_CHAT_ID` | *(empty)* | Optional Telegram price-drop alert delivery. |
+| `GEMINI_API_KEY` *(or `FUEL_OCR_API_KEY`)* | *(empty)* | Optional Vision OCR key for scanning pump/receipt/app/dashboard photos into Fuel Log (disabled by default). |
+| `FUEL_OCR_PROVIDER` | `gemini` | OCR backend: `gemini` or `openai` (any OpenAI-compatible HTTPS endpoint). |
+| `FUEL_OCR_MODEL` | `gemini-3.5-flash-lite` | Vision model name for photo scanning (`FUEL_OCR_FALLBACK_MODEL` retries on 429/503). |
+| `FUEL_OCR_BASE_URL` | *(empty)* | Optional custom HTTPS base URL for OpenAI-compatible vision endpoints. |
 | `FUEL_ENABLE_SCHEDULER` | `true` | Enable background polling & benchmark sync. |
 | `FUEL_SEED_SAMPLE_DATA` | `false` | Load temporary sample fill-ups on an empty database (removable via UI). |
 
@@ -134,6 +138,7 @@ See [`.env.example`](.env.example) for polling intervals and cooldown settings.
 | **HERE Fuel Prices API v3** | Yes (`HERE_API`) | Freemium | Live Diesel, HVO100 & petrol station prices. |
 | **Google Places API (New)** | Yes (`GOOGLE_MAPS_API_KEY`) | Freemium | Broad 95/98/E85 pump prices. **Review Google Terms** before enabling `FUEL_GOOGLE_STORE_HISTORY`. |
 | **TomTom Search API** | Yes (`TOMTOM_API_KEY`) | Freemium | Station discovery only. |
+| **Google AI Studio (Gemini Flash)** *(optional)* | Yes (`GEMINI_API_KEY`) | Free tier / low cost | Optional Fuel Log photo OCR (pump, receipt, app screenshot, dashboard). Images are resized client-side and processed in memory only — never saved to disk. Free-tier inputs may be reviewed by Google per their terms. |
 
 Full attribution & license details live in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 

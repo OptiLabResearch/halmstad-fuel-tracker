@@ -26,6 +26,9 @@ const state = {
   logPriceCmpChart: null,
   editingLogId: null,
   editingLogOriginal: null,
+  ocrStatus: null,
+  scanImages: [],
+  scanBusy: false,
   remoteLocation: null, // { label, lat, lon, stations } when browsing another Swedish city
   vehicleData: null,
   vehMakesLoaded: false,
@@ -2021,6 +2024,57 @@ function bindEvents() {
     showToast(res.warnings?.length ? `Parsed with warning: ${res.warnings[0]}` : "Receipt parsed — review and click Save!");
   });
 
+  // Photo OCR scanning (pump display, receipt, app screenshot, or dashboard)
+  ["flDate", "flStation", "flFuel", "flOdo", "flLitres", "flPrice", "flTotal", "flDisc"].forEach((id) => {
+    const el = document.getElementById(id);
+    if (!el) return;
+    el.addEventListener("input", () => el.classList.remove("field-autofilled"));
+    el.addEventListener("change", () => el.classList.remove("field-autofilled"));
+  });
+
+  document.getElementById("scanPhotosBtn")?.addEventListener("click", () => {
+    if (state.scanBusy) return;
+    const maxImgs = state.ocrStatus?.max_images || 2;
+    if (state.scanImages.length >= maxImgs) {
+      showToast(`Maximum ${maxImgs} photos attached. Clear one to add another.`);
+      return;
+    }
+    const input = document.getElementById("scanPhotosInput");
+    input.value = "";
+    input.click();
+  });
+
+  document.getElementById("scanPhotosInput")?.addEventListener("change", async (e) => {
+    const files = Array.from(e.target.files || []).filter((f) => f && (f.type || "").startsWith("image/"));
+    if (!files.length) return;
+    const maxImgs = state.ocrStatus?.max_images || 2;
+    const room = Math.max(0, maxImgs - state.scanImages.length);
+    if (!room) {
+      showToast(`Maximum ${maxImgs} photos attached.`);
+      return;
+    }
+    const picked = files.slice(0, room);
+    const hadExisting = state.scanImages.length > 0;
+    setScanStatus("is-loading", `Preparing ${picked.length} photo${picked.length > 1 ? "s" : ""}…`);
+    const added = [];
+    for (const file of picked) {
+      try {
+        const prepared = await prepareImageForOcr(file);
+        state.scanImages.push(prepared);
+        added.push(prepared);
+      } catch (err) {
+        setScanStatus("is-error", err.message || "Could not read image file.");
+        return;
+      }
+    }
+    renderScanThumbs();
+    await runPhotoOcrScan(added, { merge: hadExisting });
+  });
+
+  document.getElementById("scanClearBtn")?.addEventListener("click", () => {
+    clearScanState();
+  });
+
   document.getElementById("flStation").addEventListener("input", (e) => {
     e.target.dataset.stationId = "";
     e.target.dataset.brand = "";
@@ -2030,6 +2084,7 @@ function bindEvents() {
     state.editingLogId = null;
     state.editingLogOriginal = null;
     document.getElementById("fuelLogForm").reset();
+    clearScanState();
     document.getElementById("flFull").checked = true;
     document.getElementById("flSubmitBtn").textContent = "Save fill-up";
     document.getElementById("flCancelEditBtn").classList.add("hidden");
@@ -2069,6 +2124,7 @@ function bindEvents() {
       state.editingLogId = null;
       state.editingLogOriginal = null;
       e.target.reset();
+      clearScanState();
       stInput.dataset.stationId = "";
       stInput.dataset.brand = "";
       document.getElementById("flFull").checked = true;
@@ -2106,8 +2162,280 @@ function bindEvents() {
   });
 }
 
+/* Fuel Log Photo OCR helpers */
+async function loadOcrStatus() {
+  const bar = document.getElementById("scanPhotoBar");
+  if (!bar) return;
+  if (state.ocrStatus === null) {
+    try {
+      state.ocrStatus = await api("/api/fuel-log/ocr-status");
+    } catch {
+      state.ocrStatus = { enabled: false };
+    }
+  }
+  bar.classList.toggle("hidden", !state.ocrStatus?.enabled);
+}
+
+function setScanStatus(kind, message, warnings = []) {
+  const el = document.getElementById("scanStatus");
+  if (!el) return;
+  el.className = `scan-status ${kind || ""}`.trim();
+  if (!kind && !message) {
+    el.classList.add("hidden");
+    el.textContent = "";
+    return;
+  }
+  el.classList.remove("hidden");
+  const warnHtml = warnings.length
+    ? `<ul>${warnings.map((w) => `<li>${esc(w)}</li>`).join("")}</ul>`
+    : "";
+  el.innerHTML = `<span>${esc(message)}</span>${warnHtml}`;
+}
+
+function clearScanState() {
+  for (const img of state.scanImages) {
+    if (img.preview_url) URL.revokeObjectURL(img.preview_url);
+  }
+  state.scanImages = [];
+  state.scanBusy = false;
+  const input = document.getElementById("scanPhotosInput");
+  if (input) input.value = "";
+  renderScanThumbs();
+  setScanStatus("", "");
+  document.querySelectorAll("#fuelLogForm .field-autofilled").forEach((el) => el.classList.remove("field-autofilled"));
+}
+
+function renderScanThumbs() {
+  const wrap = document.getElementById("scanThumbsWrap");
+  const list = document.getElementById("scanThumbs");
+  const btnText = document.getElementById("scanPhotosBtnText");
+  const maxImgs = state.ocrStatus?.max_images || 2;
+  if (!wrap || !list) return;
+  wrap.classList.toggle("hidden", state.scanImages.length === 0);
+  if (btnText) {
+    if (state.scanImages.length === 0) btnText.textContent = "Scan photo(s)";
+    else if (state.scanImages.length < maxImgs) btnText.textContent = "Add 2nd photo";
+    else btnText.textContent = "Max photos added";
+  }
+  list.innerHTML = state.scanImages
+    .map(
+      (img, idx) => `
+      <div class="scan-thumb">
+        <img src="${esc(img.preview_url)}" alt="Photo ${idx + 1}" />
+        <button type="button" class="scan-thumb-rm" data-idx="${idx}" aria-label="Remove photo ${idx + 1}">×</button>
+      </div>`
+    )
+    .join("");
+  list.querySelectorAll(".scan-thumb-rm").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const i = parseInt(btn.dataset.idx, 10);
+      const removed = state.scanImages.splice(i, 1)[0];
+      if (removed?.preview_url) URL.revokeObjectURL(removed.preview_url);
+      renderScanThumbs();
+      if (!state.scanImages.length) setScanStatus("", "");
+    });
+  });
+}
+
+function readExifDateFromBuffer(buf) {
+  // Minimal safe JPEG EXIF DateTimeOriginal (0x9003) / DateTime (0x0132) parser
+  try {
+    const view = new DataView(buf);
+    if (view.byteLength < 12 || view.getUint16(0) !== 0xffd8) return "";
+    let offset = 2;
+    while (offset + 4 < view.byteLength) {
+      const marker = view.getUint16(offset);
+      if (marker === 0xffe1) {
+        const len = view.getUint16(offset + 2);
+        const start = offset + 4;
+        if (start + 14 > view.byteLength) return "";
+        const exifId = String.fromCharCode(
+          view.getUint8(start),
+          view.getUint8(start + 1),
+          view.getUint8(start + 2),
+          view.getUint8(start + 3)
+        );
+        if (exifId !== "Exif") return "";
+        const tiff = start + 6;
+        const little = view.getUint16(tiff) === 0x4949;
+        const u16 = (p) => (p + 2 <= view.byteLength ? view.getUint16(p, little) : 0);
+        const u32 = (p) => (p + 4 <= view.byteLength ? view.getUint32(p, little) : 0);
+        const readStr = (p, count) => {
+          if (p < 0 || p + count > view.byteLength) return "";
+          let out = "";
+          for (let i = 0; i < count; i++) {
+            const c = view.getUint8(p + i);
+            if (!c) break;
+            out += String.fromCharCode(c);
+          }
+          return out;
+        };
+        const parseExifStr = (raw) => {
+          const m = raw.match(/^(\d{4}):(\d{2}):(\d{2})\s+(\d{2}):(\d{2})/);
+          return m ? `${m[1]}-${m[2]}-${m[3]}T${m[4]}:${m[5]}` : "";
+        };
+        const ifd0 = tiff + u32(tiff + 4);
+        const entries = Math.min(u16(ifd0), 64);
+        let exifIfd = 0;
+        let fallbackDate = "";
+        for (let i = 0; i < entries; i++) {
+          const e = ifd0 + 2 + i * 12;
+          const tag = u16(e);
+          const count = u32(e + 4);
+          if (tag === 0x8769) exifIfd = tiff + u32(e + 8);
+          else if (tag === 0x0132 && count >= 16 && count <= 32) {
+            fallbackDate = parseExifStr(readStr(tiff + u32(e + 8), count));
+          }
+        }
+        if (exifIfd && exifIfd + 2 < view.byteLength) {
+          const subCount = Math.min(u16(exifIfd), 64);
+          for (let i = 0; i < subCount; i++) {
+            const e = exifIfd + 2 + i * 12;
+            const tag = u16(e);
+            const count = u32(e + 4);
+            if ((tag === 0x9003 || tag === 0x9004) && count >= 16 && count <= 32) {
+              const dt = parseExifStr(readStr(tiff + u32(e + 8), count));
+              if (dt) return dt;
+            }
+          }
+        }
+        return fallbackDate;
+      }
+      if ((marker & 0xff00) !== 0xff00) break;
+      const segLen = view.getUint16(offset + 2);
+      if (segLen < 2) break;
+      offset += 2 + segLen;
+    }
+  } catch {}
+  return "";
+}
+
+async function prepareImageForOcr(file) {
+  let exifDate = "";
+  if (file.type === "image/jpeg" || /\.jpe?g$/i.test(file.name || "")) {
+    try {
+      exifDate = readExifDateFromBuffer(await file.slice(0, 65536).arrayBuffer());
+    } catch {}
+  }
+  let bitmap;
+  try {
+    bitmap = await createImageBitmap(file);
+  } catch {
+    throw new Error(`Could not decode "${file.name}". Try JPEG or PNG.`);
+  }
+  const maxDim = 1600;
+  let w = bitmap.width;
+  let h = bitmap.height;
+  if (w > maxDim || h > maxDim) {
+    const scale = maxDim / Math.max(w, h);
+    w = Math.max(1, Math.round(w * scale));
+    h = Math.max(1, Math.round(h * scale));
+  }
+  const canvas = document.createElement("canvas");
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext("2d");
+  ctx.fillStyle = "#ffffff";
+  ctx.fillRect(0, 0, w, h);
+  ctx.drawImage(bitmap, 0, 0, w, h);
+  if (bitmap.close) bitmap.close();
+
+  const dataUrl = canvas.toDataURL("image/jpeg", 0.82);
+  const b64 = dataUrl.split(",", 2)[1] || "";
+  const blob = await new Promise((res) => canvas.toBlob(res, "image/jpeg", 0.7));
+  const previewUrl = blob ? URL.createObjectURL(blob) : dataUrl;
+  return { data_base64: b64, mime_type: "image/jpeg", preview_url: previewUrl, exif_date: exifDate };
+}
+
+function applyOcrResult(res, { merge = false } = {}) {
+  const filledFields = [];
+  const markFilled = (id, value, { onlyIfEmpty = false } = {}) => {
+    const el = document.getElementById(id);
+    if (!el || value == null || value === "") return;
+    if (onlyIfEmpty && String(el.value || "").trim() !== "") return;
+    el.value = value;
+    el.classList.add("field-autofilled");
+    filledFields.push(id);
+  };
+
+  const exifFallback = state.scanImages.map((i) => i.exif_date).find(Boolean) || "";
+  if (res.filled_at) {
+    markFilled("flDate", res.filled_at, { onlyIfEmpty: merge });
+  } else if (exifFallback && !merge) {
+    markFilled("flDate", exifFallback);
+  }
+  if (res.station_name) {
+    const stEl = document.getElementById("flStation");
+    if (!merge || !stEl.value.trim()) {
+      markFilled("flStation", res.station_name);
+      stEl.dataset.stationId = "";
+      stEl.dataset.brand = res.brand || "";
+    }
+  }
+  if (res.fuel_type) {
+    const sel = document.getElementById("flFuel");
+    if (Array.from(sel.options).some((o) => o.value === res.fuel_type)) {
+      if (!merge || !sel.classList.contains("field-autofilled")) {
+        sel.value = res.fuel_type;
+        sel.classList.add("field-autofilled");
+        filledFields.push("flFuel");
+      }
+    }
+  }
+  if (res.odometer_km != null) markFilled("flOdo", Math.round(res.odometer_km), { onlyIfEmpty: merge });
+  if (res.litres != null) markFilled("flLitres", Number(res.litres).toFixed(2), { onlyIfEmpty: merge });
+  if (res.effective_price_sek != null) markFilled("flPrice", Number(res.effective_price_sek).toFixed(3).replace(/0$/, ""), { onlyIfEmpty: merge });
+  if (res.total_paid_sek != null) markFilled("flTotal", Number(res.total_paid_sek).toFixed(2), { onlyIfEmpty: merge });
+  if (res.discount_sek != null && res.discount_sek > 0) markFilled("flDisc", Number(res.discount_sek).toFixed(2), { onlyIfEmpty: merge });
+
+  const warnings = [...(res.warnings || [])];
+  if (res.pump_price_sek != null && res.effective_price_sek != null && Math.abs(res.pump_price_sek - res.effective_price_sek) >= 0.02) {
+    warnings.push(`Pump price was ${Number(res.pump_price_sek).toFixed(2)} kr/l; effective price ${Number(res.effective_price_sek).toFixed(2)} kr/l filled.`);
+  }
+  const sourceLabels = {
+    pump_display: "pump display",
+    receipt: "receipt",
+    app_screenshot: "app screenshot",
+    dashboard: "dashboard",
+    unknown: "photo",
+  };
+  const srcTxt = (res.detected_sources || []).map((s) => sourceLabels[s] || s).join(" + ") || "photo";
+  const sec = res.elapsed_ms ? ` (${(res.elapsed_ms / 1000).toFixed(1)} s)` : "";
+  if (!filledFields.length) {
+    setScanStatus("is-warn", `No fuel or odometer values could be read clearly from the ${srcTxt}${sec}. Try a closer, sharper photo.`, warnings);
+    return;
+  }
+  const msg = `Filled ${filledFields.length} field${filledFields.length > 1 ? "s" : ""} from ${srcTxt}${sec} — review and click Save.`;
+  setScanStatus(warnings.length ? "is-warn" : "is-ok", msg, warnings);
+  showToast(warnings.length ? `Scanned with ${warnings.length} note${warnings.length > 1 ? "s" : ""} — please review.` : `Auto-filled ${filledFields.length} fields — review & save!`);
+}
+
+async function runPhotoOcrScan(imagesToSend, { merge = false } = {}) {
+  if (!imagesToSend.length || state.scanBusy) return;
+  state.scanBusy = true;
+  const btn = document.getElementById("scanPhotosBtn");
+  if (btn) btn.disabled = true;
+  setScanStatus("is-loading", `Reading ${imagesToSend.length} photo${imagesToSend.length > 1 ? "s" : ""}…`);
+  try {
+    const res = await api("/api/fuel-log/scan-images", {
+      method: "POST",
+      body: JSON.stringify({
+        images: imagesToSend.map((img) => ({ data_base64: img.data_base64, mime_type: img.mime_type })),
+      }),
+    });
+    applyOcrResult(res, { merge });
+  } catch (err) {
+    setScanStatus("is-error", `Scan failed: ${err.message}`);
+    showToast(`Scan error: ${err.message}`);
+  } finally {
+    state.scanBusy = false;
+    if (btn) btn.disabled = false;
+  }
+}
+
 /* Fuel Log View */
 async function loadFuelLog() {
+  loadOcrStatus();
   const now = new Date();
   if (!document.getElementById("flDate").value) {
     document.getElementById("flDate").value = new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString().slice(0, 16);

@@ -57,6 +57,16 @@ class Settings(BaseSettings):
     telegram_bot_token: str = ""
     telegram_chat_id: str = ""
 
+    # Optional Vision OCR for Fuel Log photo scanning (pump displays, receipts, app screenshots, dashboards)
+    # Default disabled unless FUEL_OCR_API_KEY / GEMINI_API_KEY (or FUEL_OCR_BASE_URL for OpenAI-compatible) is set.
+    ocr_provider: str = "gemini"  # "gemini" or "openai" (OpenAI-compatible endpoint)
+    ocr_model: str = "gemini-3.5-flash-lite"
+    ocr_fallback_model: str = "gemini-3.1-flash-lite"
+    ocr_api_key: str = ""
+    ocr_base_url: str = ""
+    ocr_max_images: int = 2
+    ocr_max_image_bytes: int = 4 * 1024 * 1024
+
     # Scheduler & seeding toggles
     enable_scheduler: bool = True
     seed_sample_data: bool = False
@@ -99,4 +109,9 @@ def get_settings() -> Settings:
         s.telegram_bot_token = os.environ.get("TELEGRAM_BOT_TOKEN", "")
     if not s.telegram_chat_id:
         s.telegram_chat_id = os.environ.get("TELEGRAM_CHAT_ID", "")
+    if not s.ocr_api_key:
+        if (s.ocr_provider or "gemini").strip().lower() == "openai":
+            s.ocr_api_key = os.environ.get("OPENAI_API_KEY", "") or os.environ.get("GEMINI_API_KEY", "")
+        else:
+            s.ocr_api_key = os.environ.get("GEMINI_API_KEY", "") or os.environ.get("GOOGLE_API_KEY", "")
     return s

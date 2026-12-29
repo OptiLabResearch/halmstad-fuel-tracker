@@ -32,6 +32,7 @@ Guide for AI agents and contributors working on this repository. Keep changes mi
 - `backend/app/history_analytics.py` — anomalies, curated events, weekday & seasonal stats
 - `backend/app/discounts.py` — membership, loyalty tier, campaign, free-litre & cashback engine
 - `backend/app/fuel_log.py` — 2-of-3 pump solver, partial/missed-fill consumption math
+- `backend/app/receipt_ocr.py` — optional Gemini / OpenAI-compatible Vision OCR for fill-up photos
 - `backend/app/matcher.py` — cross-provider station deduplication & Haversine
 - `backend/app/cli.py` — `tankkoll` CLI (`python -m app.cli`)
 - `backend/mcp_server.py` — 10 stdio MCP tools
