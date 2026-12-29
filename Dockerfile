@@ -22,7 +22,7 @@ COPY LICENSE THIRD_PARTY_NOTICES.md /app/
 
 RUN mkdir -p /app/data \
     && useradd -m -u 1000 -s /usr/sbin/nologin appuser \
-    && chmod -R a+rX /app/backend /app/frontend \
+    && chmod -R a+rX /app/backend /app/frontend /app/LICENSE /app/THIRD_PARTY_NOTICES.md \
     && chown appuser:appuser /app/data
 
 USER appuser
