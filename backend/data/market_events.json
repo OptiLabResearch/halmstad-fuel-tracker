@@ -1,0 +1,350 @@
+[
+  {
+    "id": "katrina-2005",
+    "date": "2005-09-05",
+    "end_date": null,
+    "category": "oil_opec",
+    "severity": "major",
+    "fuels": ["bensin_95", "bensin_98", "diesel"],
+    "title": "Hurricane Katrina",
+    "summary": "US Gulf Coast refinery outages triggered a sharp international spike in petrol and diesel prices.",
+    "confidence": "contributing_factor",
+    "drivers": [
+      {"factor": "Refinery outage", "role": "primary", "detail": "US Gulf capacity knocked offline"}
+    ],
+    "sources": [
+      {"label": "EU Weekly Oil Bulletin (fuel-prices.eu)", "url": "https://www.fuel-prices.eu/research/"}
+    ]
+  },
+  {
+    "id": "oil-supercycle-2008",
+    "date": "2008-07-14",
+    "end_date": null,
+    "category": "oil_opec",
+    "severity": "major",
+    "fuels": ["bensin_95", "bensin_98", "diesel"],
+    "title": "$147 Oil Supercycle Peak",
+    "summary": "Brent crude hit an all-time nominal peak near $147/bbl before collapsing during the financial crisis.",
+    "confidence": "contributing_factor",
+    "drivers": [
+      {"factor": "Global crude surge", "role": "primary", "detail": "Strong emerging-market demand & tight supply"}
+    ],
+    "sources": [
+      {"label": "EC Weekly Oil Bulletin", "url": "https://energy.ec.europa.eu/data-and-analysis/weekly-oil-bulletin_en"}
+    ]
+  },
+  {
+    "id": "gfc-2009",
+    "date": "2009-01-05",
+    "end_date": null,
+    "category": "macro_fx",
+    "severity": "major",
+    "fuels": ["bensin_95", "bensin_98", "diesel"],
+    "title": "Global Financial Crisis Trough",
+    "summary": "Post-Lehman demand collapse drove crude oil and European retail fuel prices to multi-year lows.",
+    "confidence": "contributing_factor",
+    "drivers": [
+      {"factor": "Global recession", "role": "primary", "detail": "Steep drop in transport & industrial fuel demand"}
+    ],
+    "sources": [
+      {"label": "EC Weekly Oil Bulletin", "url": "https://energy.ec.europa.eu/data-and-analysis/weekly-oil-bulletin_en"}
+    ]
+  },
+  {
+    "id": "arab-spring-2012",
+    "date": "2012-09-10",
+    "end_date": null,
+    "category": "geopolitics",
+    "severity": "moderate",
+    "fuels": ["bensin_95", "bensin_98", "diesel"],
+    "title": "Libya Disruption & Eurozone Debt",
+    "summary": "Ongoing supply disruptions following the Arab Spring combined with a weaker euro pushed European pump prices higher.",
+    "confidence": "contributing_factor",
+    "drivers": [
+      {"factor": "Supply risk", "role": "primary", "detail": "Libya & Middle East tensions"},
+      {"factor": "FX headwind", "role": "secondary", "detail": "Weaker European currencies vs USD"}
+    ],
+    "sources": [
+      {"label": "EU Weekly Oil Bulletin (fuel-prices.eu)", "url": "https://www.fuel-prices.eu/research/"}
+    ]
+  },
+  {
+    "id": "opec-shale-2016",
+    "date": "2016-02-15",
+    "end_date": null,
+    "category": "oil_opec",
+    "severity": "major",
+    "fuels": ["bensin_95", "bensin_98", "diesel"],
+    "title": "US Shale Boom & OPEC Price War",
+    "summary": "Oversupply pushed Brent crude below $30/bbl, pulling Swedish pump prices down toward 12–13 kr/l.",
+    "confidence": "contributing_factor",
+    "drivers": [
+      {"factor": "Crude oversupply", "role": "primary", "detail": "US shale growth & OPEC maintaining output"}
+    ],
+    "sources": [
+      {"label": "EC Weekly Oil Bulletin", "url": "https://energy.ec.europa.eu/data-and-analysis/weekly-oil-bulletin_en"}
+    ]
+  },
+  {
+    "id": "iran-sanctions-2018",
+    "date": "2018-11-05",
+    "end_date": null,
+    "category": "geopolitics",
+    "severity": "moderate",
+    "fuels": ["bensin_95", "bensin_98", "diesel"],
+    "title": "US Sanctions on Iran",
+    "summary": "Renewed US oil sanctions tightened global crude expectations and added upward pressure in autumn 2018.",
+    "confidence": "contributing_factor",
+    "drivers": [
+      {"factor": "Sanctions", "role": "primary", "detail": "Lower expected Iranian crude exports"}
+    ],
+    "sources": [
+      {"label": "EU Weekly Oil Bulletin (fuel-prices.eu)", "url": "https://www.fuel-prices.eu/research/"}
+    ]
+  },
+  {
+    "id": "covid-lockdowns-2020",
+    "date": "2020-04-06",
+    "end_date": "2020-05-31",
+    "category": "macro_fx",
+    "severity": "major",
+    "fuels": ["bensin_95", "bensin_98", "diesel", "e85"],
+    "title": "COVID-19 Lockdowns",
+    "summary": "Global mobility collapsed during spring 2020 lockdowns, sending crude oil and Swedish pump prices to decade lows.",
+    "confidence": "contributing_factor",
+    "drivers": [
+      {"factor": "Demand collapse", "role": "primary", "detail": "Global travel & commuting halted"},
+      {"factor": "OPEC+ standoff", "role": "secondary", "detail": "Temporary Russia–Saudi output war in March 2020"}
+    ],
+    "sources": [
+      {"label": "EC Weekly Oil Bulletin", "url": "https://energy.ec.europa.eu/data-and-analysis/weekly-oil-bulletin_en"}
+    ]
+  },
+  {
+    "id": "ukraine-invasion-2022",
+    "date": "2022-02-24",
+    "end_date": "2022-06-30",
+    "category": "geopolitics",
+    "severity": "major",
+    "fuels": ["bensin_95", "bensin_98", "diesel", "diesel_plus", "hvo100"],
+    "title": "Russia Invades Ukraine",
+    "summary": "Energy supply fears and sanctions caused a historic shock, pushing Swedish diesel above 25 kr/l and petrol above 23 kr/l.",
+    "confidence": "contributing_factor",
+    "drivers": [
+      {"factor": "War & sanctions", "role": "primary", "detail": "Loss of Russian crude & refined product supply"},
+      {"factor": "High biofuel mandate", "role": "secondary", "detail": "Sweden's 30.5% diesel reduktionsplikt amplified costs"},
+      {"factor": "Weak SEK", "role": "secondary", "detail": "Stronger USD magnified dollar-denominated oil prices"}
+    ],
+    "sources": [
+      {"label": "EC Weekly Oil Bulletin", "url": "https://energy.ec.europa.eu/data-and-analysis/weekly-oil-bulletin_en"},
+      {"label": "Drivkraft Sverige — Priser", "url": "https://drivkraftsverige.se/fakta-statistik/priser/"}
+    ]
+  },
+  {
+    "id": "se-tax-cut-2022-05",
+    "date": "2022-05-01",
+    "end_date": "2022-09-30",
+    "category": "swedish_policy",
+    "severity": "major",
+    "fuels": ["bensin_95", "bensin_98", "diesel", "diesel_plus"],
+    "title": "Temporary Energy Tax Cut (2022)",
+    "summary": "Sweden temporarily lowered energy tax on petrol and diesel to cushion the 2022 energy crisis (~1.80 kr/l incl. VAT cut on May 1).",
+    "confidence": "documented_cause",
+    "drivers": [
+      {"factor": "Swedish energy tax", "role": "primary", "detail": "Temporary statutory reduction May 1 – Sep 30, 2022"}
+    ],
+    "sources": [
+      {"label": "Drivkraft Sverige", "url": "https://drivkraftsverige.se/fakta-statistik/priser/"}
+    ]
+  },
+  {
+    "id": "se-tax-cut-end-2022-10",
+    "date": "2022-10-01",
+    "end_date": null,
+    "category": "swedish_policy",
+    "severity": "major",
+    "fuels": ["bensin_95", "bensin_98", "diesel", "diesel_plus"],
+    "title": "2022 Energy Tax Cut Expires",
+    "summary": "Energy tax returned to regular statutory rates on October 1, 2022, causing an immediate overnight jump.",
+    "confidence": "documented_cause",
+    "drivers": [
+      {"factor": "Swedish energy tax", "role": "primary", "detail": "Scheduled expiry of temporary 2022 relief"}
+    ],
+    "sources": [
+      {"label": "Drivkraft Sverige", "url": "https://drivkraftsverige.se/fakta-statistik/priser/"}
+    ]
+  },
+  {
+    "id": "eu-diesel-ban-2023",
+    "date": "2023-02-05",
+    "end_date": null,
+    "category": "geopolitics",
+    "severity": "moderate",
+    "fuels": ["diesel", "diesel_plus"],
+    "title": "EU Ban on Russian Refined Diesel",
+    "summary": "EU embargo on seaborne Russian diesel forced Europe to pivot to longer-haul Middle East and US Gulf cargoes.",
+    "confidence": "contributing_factor",
+    "drivers": [
+      {"factor": "EU embargo", "role": "primary", "detail": "Rerouted global diesel trade & freight friction"}
+    ],
+    "sources": [
+      {"label": "EU Weekly Oil Bulletin (fuel-prices.eu)", "url": "https://www.fuel-prices.eu/research/"}
+    ]
+  },
+  {
+    "id": "se-reduktionsplikt-2024-01",
+    "date": "2024-01-01",
+    "end_date": null,
+    "category": "swedish_policy",
+    "severity": "major",
+    "fuels": ["bensin_95", "bensin_98", "diesel", "diesel_plus"],
+    "title": "Reduktionsplikt Cut to 6%",
+    "summary": "Sweden slashed biofuel blending mandates from 30.5% to 6% (diesel) and 7.8% to 6% (petrol), sharply reducing diesel prices overnight.",
+    "confidence": "documented_cause",
+    "drivers": [
+      {"factor": "Biofuel mandate (Prop. 2023/24:28)", "role": "primary", "detail": "Diesel 30.5% → 6%, petrol 7.8% → 6%"}
+    ],
+    "sources": [
+      {"label": "Regeringskansliet", "url": "https://www.regeringen.se/"},
+      {"label": "Ekonomifakta — Reduktionsplikt", "url": "https://www.ekonomifakta.se/"}
+    ]
+  },
+  {
+    "id": "eu-cooldown-2025-06",
+    "date": "2025-06-02",
+    "end_date": null,
+    "category": "oil_opec",
+    "severity": "moderate",
+    "fuels": ["bensin_95", "diesel"],
+    "title": "Mid-2025 Fuel Price Lull",
+    "summary": "Softer crude markets briefly pushed average EU diesel below €1.50/L before volatility returned in 2026.",
+    "confidence": "contributing_factor",
+    "drivers": [
+      {"factor": "Crude oil softening", "role": "primary", "detail": "Lower global oil prices during spring/summer 2025"}
+    ],
+    "sources": [
+      {"label": "EU Weekly Oil Bulletin (fuel-prices.eu)", "url": "https://www.fuel-prices.eu/research/"}
+    ]
+  },
+  {
+    "id": "se-reduktionsplikt-2025-07",
+    "date": "2025-07-01",
+    "end_date": null,
+    "category": "swedish_policy",
+    "severity": "moderate",
+    "fuels": ["bensin_95", "bensin_98", "diesel", "diesel_plus"],
+    "title": "Reduktionsplikt Raised to 10%",
+    "summary": "Sweden raised the biofuel blending mandate from 6% to 10% for both petrol and diesel.",
+    "confidence": "documented_cause",
+    "drivers": [
+      {"factor": "Biofuel mandate", "role": "primary", "detail": "Petrol & diesel raised 6% → 10%"}
+    ],
+    "sources": [
+      {"label": "Ekonomifakta — Reduktionsplikt", "url": "https://www.ekonomifakta.se/"}
+    ]
+  },
+  {
+    "id": "hormuz-shock-2026-03",
+    "date": "2026-03-09",
+    "end_date": null,
+    "category": "geopolitics",
+    "severity": "major",
+    "fuels": ["bensin_95", "bensin_98", "diesel", "diesel_plus", "hvo100"],
+    "title": "Strait of Hormuz Shock",
+    "summary": "Major shipping disruption triggered the sharpest weekly European diesel jump since 2005 and lifted Swedish pump prices strongly in March.",
+    "confidence": "contributing_factor",
+    "drivers": [
+      {"factor": "Chokepoint disruption", "role": "primary", "detail": "Strait of Hormuz transit risk spiked crude & diesel"}
+    ],
+    "sources": [
+      {"label": "EU Weekly Oil Bulletin (fuel-prices.eu)", "url": "https://www.fuel-prices.eu/research/"}
+    ]
+  },
+  {
+    "id": "se-energy-tax-cut-2026-05",
+    "date": "2026-05-01",
+    "end_date": "2026-09-30",
+    "category": "swedish_policy",
+    "severity": "major",
+    "fuels": ["bensin_95", "bensin_98", "diesel", "diesel_plus"],
+    "title": "Temporary Energy Tax Cut (2026)",
+    "summary": "Sweden enacted a temporary energy tax reduction on petrol and diesel from May 1 through September 30, 2026.",
+    "confidence": "documented_cause",
+    "drivers": [
+      {"factor": "Swedish energy tax", "role": "primary", "detail": "Temporary relief effective May 1 – Sep 30, 2026 (~1.03 kr/l B95 step)"}
+    ],
+    "sources": [
+      {"label": "Skatteverket — Skattesatser på bränslen", "url": "https://www.skatteverket.se/"}
+    ]
+  },
+  {
+    "id": "se-co2-tax-cut-2026-07",
+    "date": "2026-07-01",
+    "end_date": "2026-11-30",
+    "category": "swedish_policy",
+    "severity": "major",
+    "fuels": ["bensin_95", "bensin_98", "diesel", "diesel_plus"],
+    "title": "Temporary CO₂ Tax Cut (−3.00 kr/l)",
+    "summary": "Carbon dioxide tax dropped by 2.40 kr/l ex-VAT (3.00 kr/l incl. 25% VAT) from July 1 through November 30, 2026. HVO100 was unaffected.",
+    "confidence": "documented_cause",
+    "drivers": [
+      {"factor": "Swedish CO₂ tax", "role": "primary", "detail": "−2.40 kr/l ex-VAT (−3.00 kr/l incl. moms)"}
+    ],
+    "sources": [
+      {"label": "Skatteverket", "url": "https://www.skatteverket.se/"},
+      {"label": "Regeringskansliet", "url": "https://www.regeringen.se/"}
+    ]
+  },
+  {
+    "id": "eu-record-2026-09",
+    "date": "2026-09-28",
+    "end_date": null,
+    "category": "oil_opec",
+    "severity": "major",
+    "fuels": ["bensin_95", "bensin_98", "diesel", "diesel_plus"],
+    "title": "All-Time EU Record (€2.24/L Diesel)",
+    "summary": "Shipping and pipeline disruptions pushed EU27 average diesel past the 2022 peak, driving elevated pre-tax fuel prices across Sweden.",
+    "confidence": "contributing_factor",
+    "drivers": [
+      {"factor": "Supply & transport shock", "role": "primary", "detail": "EU27 diesel reached €2.24/L"}
+    ],
+    "sources": [
+      {"label": "EU Weekly Oil Bulletin (fuel-prices.eu)", "url": "https://www.fuel-prices.eu/research/"}
+    ]
+  },
+  {
+    "id": "se-energy-tax-cut-end-2026-10",
+    "date": "2026-10-01",
+    "end_date": null,
+    "category": "swedish_policy",
+    "severity": "major",
+    "fuels": ["bensin_95", "bensin_98", "diesel", "diesel_plus"],
+    "title": "Energy Tax Cut Expires (+1.60 kr/l)",
+    "summary": "The temporary energy tax reduction introduced on May 1 ended at midnight Sep 30, adding ~1.60 kr/l incl. VAT to petrol list prices.",
+    "confidence": "documented_cause",
+    "drivers": [
+      {"factor": "Swedish energy tax", "role": "primary", "detail": "Expiry of May–Sep 2026 temporary relief"}
+    ],
+    "sources": [
+      {"label": "Skatteverket", "url": "https://www.skatteverket.se/"}
+    ]
+  },
+  {
+    "id": "se-co2-tax-cut-end-2026-12",
+    "date": "2026-12-01",
+    "end_date": null,
+    "category": "swedish_policy",
+    "severity": "major",
+    "fuels": ["bensin_95", "bensin_98", "diesel", "diesel_plus"],
+    "title": "CO₂ Tax Cut Expires (+3.00 kr/l)",
+    "summary": "Temporary carbon tax relief ended at midnight Nov 30 (+2.40 kr/l ex-VAT, +3.00 kr/l incl. 25% VAT). Verified in OKQ8 list prices and retail pump observations.",
+    "confidence": "documented_cause",
+    "drivers": [
+      {"factor": "Swedish CO₂ tax", "role": "primary", "detail": "+2.40 kr/l ex-VAT (+3.00 kr/l incl. moms); HVO100 unchanged"}
+    ],
+    "sources": [
+      {"label": "Skatteverket", "url": "https://www.skatteverket.se/"},
+      {"label": "Ekonomifakta", "url": "https://www.ekonomifakta.se/"}
+    ]
+  }
+]

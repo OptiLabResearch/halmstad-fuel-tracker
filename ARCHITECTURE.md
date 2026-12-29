@@ -1,0 +1,39 @@
+# Architecture — TankKoll Halmstad
+
+## Overview
+Single-container Python **FastAPI + SQLite (WAL) + vanilla ES frontend** deployed with Docker Compose on `127.0.0.1:8792`, routed privately through Tailscale Serve at `/fuel/`.
+
+```text
+Tailscale Serve (/fuel/) -> FastAPI (8792) -> SQLite WAL (data/fuel_tracker.db)
+                               |
+          +--------------------+--------------------+
+          |                    |                    |
+   HERE Fuel v3         Google Places (New)   bensinstation.nu
+ (1 call, 4h, hist)    (4 circles, 4h, hist)  (list prices, 6h)
+          |
+   TomTom Search (24h, station discovery only; Fuel Prices API = HTTP 403)
+   OSRM public router (cached road distances + route corridor midpoints)
+   OSM Nominatim (free on-demand Swedish city search)
+```
+
+## SQLite Tables (`backend/app/db.py`)
+- `stations` — canonical deduplicated stations (`google_place_id`, `here_id`, `tomtom_id`, `is_favourite`)
+- `current_prices` — latest price per `(station_id, fuel_type, provider)` with `is_suspect` sanity flag
+- `price_history` — timestamped price history (HERE, Google, bensinstation.nu, manual reports)
+- `chain_prices` — recommended list prices from `bensinstation.nu`
+- `api_usage` & `provider_state` — daily/monthly call counts, latency, last error, hard caps
+- `alerts` & `alert_events` — price-drop thresholds + webhook delivery
+- `discount_rules` & `discount_checks` — declarative rules + daily source-URL change checks
+- `road_distances` — cached OSRM road km & drive duration per `(origin_key, station_id)`
+- `fill_ups` — personal fuel log entries (linked to `station_id`, partial/missed fill flags)
+- `benchmark_history` & `benchmark_sync_state` — strictly separated national benchmarks (`eu_wob_d1` CC BY 4.0 weekly consumer avg + tax wedge; `okq8_b2b` daily B2B list prices)
+- `macro_history` — daily Brent crude (USD/bbl) & USD/SEK FX context for event/anomaly tooltips
+- `vehicle_catalog` — offline CC BY 4.0 vehicle specification catalog (`cardata.wiki`, 44 Swedish/EU makes, 26,335 validated variants bundled in `backend/data/vehicles_catalog.csv.gz`)
+- `user_vehicles` — saved personal vehicle profiles, manual overrides, and active driving settings (strictly decoupled from `vehicle_catalog` reloads)
+- `app_settings` — origin, tank size (`60 L`), consumption, webhook URL, `discount_profile`
+
+## Core Engines
+1. **Station Matching (`matcher.py`):** Exact provider ID match first, then brand + proximity (`<= 180 m`) / address match. Active DB cropped to `<= 25 km` from Halmstad center.
+2. **Discount Engine (`discounts.py`):** Evaluates active memberships, cards, `Europe/Stockholm` campaign dates, rolling 90-day Circle K tiers (`0.15 / 0.20 / 0.25 kr/l`), welcome fills, INGO free litres, Tanka redeemable bonus, and separate OKQ8 annual cashback (never double-counted with CarPay).
+3. **Fuel Log Engine (`fuel_log.py`):** 2-of-3 solver (`litres`, `effective_price_sek`, `total_paid_sek`), consecutive full-tank interval consumption (`L/100 km` & `L/10km`), carry-forward across partial fills and odometer-less fills, `missed_previous` reset, volume-weighted average price, `SEK/mil`, and anomaly detection.
+4. **MCP Server (`mcp_server.py`):** 10 low-token stdio tools talking to `http://127.0.0.1:8792`.

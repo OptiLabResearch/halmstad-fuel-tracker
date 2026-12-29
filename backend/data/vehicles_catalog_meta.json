@@ -1,0 +1,27 @@
+{
+  "source": "cardata.wiki",
+  "source_url": "https://cardata.wiki",
+  "license": "CC BY 4.0",
+  "license_url": "https://creativecommons.org/licenses/by/4.0/",
+  "attribution": "Data sourced from cardata.wiki, available under CC BY 4.0.",
+  "version": "2026-12-29",
+  "makes_requested": 45,
+  "makes_included": 44,
+  "raw_rows": 30721,
+  "kept_rows": 26335,
+  "dropped_duplicates": 46,
+  "dropped_no_useful_specs": 1572,
+  "dropped_outliers": {
+    "tank": 80,
+    "comb": 29,
+    "urban": 29,
+    "extra": 19,
+    "co2": 0
+  },
+  "with_tank": 18257,
+  "with_combined": 21916,
+  "with_urban": 18321,
+  "with_extra_urban": 18313,
+  "with_co2": 3979,
+  "file_size_bytes": 479132
+}

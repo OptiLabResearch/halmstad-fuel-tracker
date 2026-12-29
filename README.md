@@ -1,0 +1,252 @@
+# TankKoll
+
+Self-hosted Swedish fuel price tracker, 20-year historical benchmark explorer, personal Fuel Log, vehicle cost dashboard, REST API, CLI, and MCP server — built with **FastAPI**, **SQLite (WAL)**, and a **zero-build responsive SPA**.
+
+Works **out of the box with zero API keys** using free, open datasets. Add optional API keys (HERE, Google Places, TomTom) whenever you want live station-level pump prices near any city in Sweden.
+
+> **License:** [MIT](LICENSE) for source code · Third-party dataset attributions in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+
+---
+
+## Screenshots
+
+> Add screenshots under `docs/screenshots/` before publishing (e.g. captured from desktop & mobile, light & dark modes):
+>
+> - `docs/screenshots/overview-desktop.png` — Live station map & price table
+> - `docs/screenshots/history-benchmarks.png` — 20-year EU WOB / OKQ8 trends, tax wedge & event markers
+> - `docs/screenshots/my-vehicle.png` — Personalized costs & detour break-even calculator
+> - `docs/screenshots/mobile-menu.png` — Mobile navigation drawer & GPS location picker
+
+---
+
+## Features
+
+- **Live Station Map & Overview**
+  - Interactive Leaflet map with color-coded price pills (light & dark mode, responsive mobile drawer menu).
+  - Multi-provider matching & deduplication across **HERE Fuel Prices API v3**, **Google Places API (New)**, **TomTom Search** (discovery), and **bensinstation.nu** (recommended chain list prices).
+  - Searchable Sweden city picker (rate-limited Nominatim) + one-tap **Use my current location** (browser GPS + reverse geocoding over HTTPS).
+  - Cached **OSRM** road distances and route corridor lookups.
+- **My Vehicle & Detour Calculator**
+  - Bundled offline **26,335-variant** European/Swedish vehicle specification catalog (`cardata.wiki`, CC BY 4.0, 479 KB gzipped — no external API keys required).
+  - Quick search, cascading Make → Model → Year → Fuel → Variant picker, manual creation/overrides, and multi-vehicle comparison.
+  - Live cost sliders (annual distance, consumption, price, tank size, fuel level, refill amount) in Swedish conventions (`SEK`, `L`, `km`, `kr/l`, `L/10km`).
+  - Client-side Swedish license plate quick lookup (`car.info` & `biluppgifter.se`, opens in a new tab — no scraping).
+  - **"Is It Worth the Detour?"** calculator distinguishing **extra round-trip detour distance** from total station distance, showing gross/net savings and break-even distance.
+- **History v2 (20+ Years of Swedish Fuel Context)**
+  - Automatic first-boot backfill of **EU Weekly Oil Bulletin** Sweden averages + tax wedge (2005+, CC BY 4.0 via `fuel-prices.eu`), **OKQ8 Företag** daily B2B list prices (2007+, incl./excl. VAT), **Brent crude**, and **USD/SEK** exchange rates (Frankfurter / Riksbanken).
+  - 20 curated geopolitical, OPEC, and Swedish tax/`reduktionsplikt` event annotations + automatic multi-window anomaly detection.
+  - Fuel vs. tax wedge chart, weekday timing analysis (complete-week Friedman test with honest impact badges), and trend-neutral monthly seasonality.
+- **Personal Fuel Log**
+  - 2-of-3 pump solver (litres / price / total), partial-fill & missed-fill consumption tracking (`L/10km`, `kr/mil`), receipt paste parser, CSV import/export, and spend/price comparison charts.
+- **Discounts & Memberships**
+  - Pre-seeded Swedish chain rules (`backend/data/discounts.json`) with `Europe/Stockholm` campaign validity, stacking control, annual cashback separation, and manual campaign editor.
+- **Alerts & Automation**
+  - Price threshold, 1-day drop, and multi-day drop alerts with **Telegram Bot** and generic **HTTPS webhook** (ntfy / Discord / JSON) delivery.
+- **REST API, CLI & MCP Server**
+  - Auto-generated OpenAPI docs at `/api/docs`.
+  - CLI (`python -m app.cli --help`) and 10-tool stdio MCP server (`backend/mcp_server.py`).
+
+---
+
+## Quick Start (Docker Compose)
+
+Prerequisites: Docker Engine with Docker Compose v2.
+
+### Option 1: Build from source (recommended for reviewing before publish)
+
+```bash
+git clone https://github.com/<owner>/<repo>.git
+cd <repo>
+cp .env.example .env
+# Optional: edit .env to set your city/coordinates and API keys
+docker compose up -d --build
+```
+
+Open `http://127.0.0.1:8792` in your browser.
+
+### Option 2: Prebuilt multi-arch image (AMD64 & ARM64)
+
+Once GitHub Actions publishes to GitHub Container Registry, edit `docker-compose.yml` to uncomment `image: ghcr.io/<owner>/<repo>:latest` (or run directly):
+
+```bash
+mkdir -p tankkoll/data && chown 1000:1000 tankkoll/data
+docker run -d --name tankkoll \
+  -p 127.0.0.1:8792:8792 \
+  -v "$PWD/tankkoll/data:/app/data" \
+  --env-file .env \
+  --restart unless-stopped \
+  ghcr.io/<owner>/<repo>:latest
+```
+
+### What happens automatically on first boot?
+1. Initializes SQLite WAL database at `/app/data/fuel_tracker.db` and runs idempotent schema migrations.
+2. Seeds Swedish chain discount rules (`backend/data/discounts.json`).
+3. Loads the bundled offline **26,335-variant** vehicle catalog (`backend/data/vehicles_catalog.csv.gz`).
+4. Downloads free historical benchmarks (**EU WOB D1**, **OKQ8 Företag**, **Brent crude**, **USD/SEK**) in the background (~15–30 seconds).
+5. Polls **bensinstation.nu** chain list prices for `FUEL_BENSINSTATION_CITY`, plus any live station APIs for which you supplied keys.
+
+---
+
+## Configuration
+
+Copy `.env.example` to `.env` and customize as needed. All variables have safe defaults.
+
+| Variable | Default | Description |
+| --- | --- | --- |
+| `FUEL_BIND_ADDR` | `127.0.0.1` | Host interface to bind (`0.0.0.0` for LAN access — consider `FUEL_ADMIN_TOKEN`). |
+| `FUEL_PORT` | `8792` | Host port mapped to container port `8792`. |
+| `FUEL_ROOT_PATH` | *(empty)* | Set e.g. `/fuel` when mounted under a reverse-proxy subpath. |
+| `FUEL_ADMIN_TOKEN` | *(empty)* | Optional bearer token guarding mutating API endpoints (`POST`/`PATCH`/`DELETE`). |
+| `FUEL_ALLOWED_ORIGINS` | *(empty)* | Optional comma-separated CORS origins (not needed for same-origin UI). |
+| `FUEL_ORIGIN_LABEL` | `Halmstad` | Default home location label. |
+| `FUEL_ORIGIN_LAT` / `FUEL_ORIGIN_LON` | `56.6745` / `12.8578` | Default home coordinates. |
+| `FUEL_SEARCH_CENTER_LAT` / `FUEL_SEARCH_CENTER_LON` | `56.6745` / `12.8578` | Center coordinates for live station polling. |
+| `FUEL_SEARCH_RADIUS_M` | `25000` | Station search radius in meters. |
+| `FUEL_BENSINSTATION_CITY` | `Halmstad` | City slug on `bensinstation.nu` (e.g. `Stockholm`, `Goteborg`, `Malmo`, or empty to disable). |
+| `FUEL_TANK_SIZE_L` | `60.0` | Default tank size (litres). |
+| `FUEL_CONSUMPTION_L_PER_100KM` | `7.5` | Default fuel consumption (L/100 km). |
+| `HERE_API` *(or `HERE_API_KEY`)* | *(empty)* | Optional HERE Fuel Prices API v3 key. |
+| `GOOGLE_MAPS_API_KEY` | *(empty)* | Optional Google Places API (New) key. |
+| `TOMTOM_API_KEY` | *(empty)* | Optional TomTom Search API key (station discovery only). |
+| `FUEL_HERE_MONTHLY_LIMIT` | `500` | Hard monthly local call cap for HERE. |
+| `FUEL_GOOGLE_MONTHLY_LIMIT` | `800` | Hard monthly local call cap for Google Places. |
+| `FUEL_TOMTOM_MONTHLY_LIMIT` | `200` | Hard monthly local call cap for TomTom. |
+| `FUEL_GOOGLE_STORE_HISTORY` | `false` | Keeps Google prices in memory only (6h TTL) by default to respect Google Maps Platform Terms. |
+| `TELEGRAM_BOT_TOKEN` / `TELEGRAM_CHAT_ID` | *(empty)* | Optional Telegram price-drop alert delivery. |
+| `FUEL_ENABLE_SCHEDULER` | `true` | Enable background polling & benchmark sync. |
+| `FUEL_SEED_SAMPLE_DATA` | `false` | Load temporary sample fill-ups on an empty database (removable via UI). |
+
+See [`.env.example`](.env.example) for polling intervals and cooldown settings.
+
+---
+
+## Data Sources & API Requirements
+
+| Source | API Key Needed? | Cost | Notes |
+| --- | --- | --- | --- |
+| `cardata.wiki` vehicle catalog (bundled) | No | Free | CC BY 4.0 · 26,335 variants, works fully offline. |
+| `fuel-prices.eu` D1 (EU WOB SE) | No | Free | CC BY 4.0 · Weekly consumer avg & tax wedge (2005+). |
+| OKQ8 Företag daily `.xlsx` | No | Free | Daily B2B list prices incl./excl. VAT (2007+). |
+| Brent crude (`datasets/oil-prices`) | No | Free | Daily USD/bbl context series. |
+| Frankfurter / Riksbanken SWEA | No | Free | Daily USD/SEK FX rate. |
+| `bensinstation.nu` | No | Free | Recommended chain list prices per Swedish city. |
+| OpenStreetMap Nominatim & OSRM | No | Free | Geocoding (1 req/s rate limit), reverse GPS & road routing. |
+| **HERE Fuel Prices API v3** | Yes (`HERE_API`) | Freemium | Live Diesel, HVO100 & petrol station prices. |
+| **Google Places API (New)** | Yes (`GOOGLE_MAPS_API_KEY`) | Freemium | Broad 95/98/E85 pump prices. **Review Google Terms** before enabling `FUEL_GOOGLE_STORE_HISTORY`. |
+| **TomTom Search API** | Yes (`TOMTOM_API_KEY`) | Freemium | Station discovery only. |
+
+Full attribution & license details live in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+
+---
+
+## Persistent Storage, Updates & Backups
+
+All persistent state lives in a single SQLite WAL database at **`./data/fuel_tracker.db`**.
+
+### Backup
+- **From the UI:** Open **Settings** → **Download DB backup** (`GET /api/backup/db`). Uses SQLite's online backup API for a consistent snapshot.
+- **From the CLI:**
+  ```bash
+  curl -fsSL http://127.0.0.1:8792/api/backup/db -o fuel_tracker_backup.db
+  # With admin token enabled:
+  curl -fsSL -H "Authorization: Bearer $FUEL_ADMIN_TOKEN" \
+    http://127.0.0.1:8792/api/backup/db -o fuel_tracker_backup.db
+  ```
+
+### Restore
+```bash
+docker compose down
+cp fuel_tracker_backup.db ./data/fuel_tracker.db
+rm -f ./data/fuel_tracker.db-wal ./data/fuel_tracker.db-shm
+chown 1000:1000 ./data/fuel_tracker.db
+docker compose up -d
+```
+
+### Updating
+```bash
+git pull
+docker compose up -d --build
+# Or if using prebuilt GHCR images:
+docker compose pull && docker compose up -d
+```
+Schema migrations run automatically on startup without overwriting your fill-ups, alerts, discounts, or saved vehicles.
+
+---
+
+## Reverse Proxy & HTTPS
+
+All frontend asset and API requests use **relative paths** (`./static/...`, `./api/...`), so TankKoll runs cleanly at `/` or behind a subpath like `/fuel/` (set `FUEL_ROOT_PATH=/fuel`).
+
+HTTPS is **required** by browsers for the **Use my current location** GPS button (localhost is also allowed).
+
+Example Caddy snippet for subpath `/fuel/`:
+```caddy
+handle_path /fuel/* {
+    reverse_proxy 127.0.0.1:8792
+}
+```
+
+---
+
+## CLI & MCP Server
+
+```bash
+# CLI help
+docker compose exec tankkoll python -m app.cli --help
+
+# Refresh vehicle catalog or historical benchmarks manually
+docker compose exec tankkoll python -m app.cli sync-benchmarks
+docker compose exec tankkoll python -m app.cli sync-vehicles --remote
+
+# Run test suite
+docker compose exec tankkoll pytest /app/backend/tests/ -q
+```
+
+### MCP Server (10 stdio tools)
+`get_cheapest_fuel`, `get_station_prices`, `compare_stations`, `get_price_history`, `calculate_refuelling_savings`, `get_provider_status`, `get_api_usage`, `refresh_prices`, `get_fuel_log_summary`, `log_fill_up`
+
+```json
+{
+  "tankkoll": {
+    "command": "docker",
+    "args": ["exec", "-i", "-e", "FUEL_API_URL=http://127.0.0.1:8792", "<container-name>", "python", "/app/backend/mcp_server.py"]
+  }
+}
+```
+
+---
+
+## Troubleshooting
+
+- **`attempt to write a readonly database` / permission denied on `./data`:**
+  The container runs as non-root UID `1000` (`appuser`). Fix bind-mount ownership on Linux:
+  ```bash
+  mkdir -p ./data && sudo chown -R 1000:1000 ./data
+  ```
+  *(Avoid opening the live `./data/fuel_tracker.db` directly as `root` on the host, which can leave root-owned `-wal`/`-shm` files.)*
+- **No station-level pump prices appear:**
+  Without `HERE_API` or `GOOGLE_MAPS_API_KEY`, TankKoll still shows `bensinstation.nu` chain list prices, 20+ years of historical benchmarks, My Vehicle, Discounts, and Fuel Log. Add at least one API key in `.env` and restart for station-level prices.
+- **History chart is empty right after first start:**
+  The initial background benchmark sync takes ~15–30 seconds. Check `docker compose logs tankkoll` or click **Sync** inside the **History** tab.
+- **GPS button says permission denied or unavailable:**
+  Browsers require HTTPS (or `localhost`) for `navigator.geolocation`. Check your reverse proxy TLS and browser site permissions.
+- **Port `8792` already in use:**
+  Set `FUEL_PORT=8892` (or another free port) in `.env` and recreate the container.
+
+---
+
+## Security Notes
+
+- Runs as non-root `appuser` (UID `1000`) with `no-new-privileges:true` and binds to `127.0.0.1` by default.
+- Never stores secrets in Git or exposes API keys in API responses or logs.
+- Enforces strict outbound HTTPS allowlists for webhook delivery, benchmark sync, and remote vehicle catalog refreshes.
+- Set `FUEL_ADMIN_TOKEN` whenever exposing TankKoll beyond localhost or a private VPN.
+
+---
+
+## Documentation
+
+- [ARCHITECTURE.md](ARCHITECTURE.md) — System design & database layout
+- [CHANGELOG.md](CHANGELOG.md) — Release history
+- [ROADMAP.md](ROADMAP.md) — Planned & evaluated features
+- [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) — Licenses & data attributions
