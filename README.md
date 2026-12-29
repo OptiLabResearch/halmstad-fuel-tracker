@@ -8,17 +8,6 @@ Works **out of the box with zero API keys** using free, open datasets. Add optio
 
 ---
 
-## Screenshots
-
-> Add screenshots under `docs/screenshots/` before publishing (e.g. captured from desktop & mobile, light & dark modes):
->
-> - `docs/screenshots/overview-desktop.png` — Live station map & price table
-> - `docs/screenshots/history-benchmarks.png` — 20-year EU WOB / OKQ8 trends, tax wedge & event markers
-> - `docs/screenshots/my-vehicle.png` — Personalized costs & detour break-even calculator
-> - `docs/screenshots/mobile-menu.png` — Mobile navigation drawer & GPS location picker
-
----
-
 ## Features
 
 - **Live Station Map & Overview**
@@ -64,9 +53,11 @@ Prerequisites: Docker Engine with Docker Compose v2.
 ### Option 1: Build from source (recommended for reviewing before publish)
 
 ```bash
-git clone https://github.com/<owner>/<repo>.git
-cd <repo>
+git clone https://github.com/OptiLabResearch/halmstad-fuel-tracker.git
+cd halmstad-fuel-tracker
 cp .env.example .env
+mkdir -p data
+sudo chown 1000:1000 data
 # Optional: edit .env to set your city/coordinates and API keys
 docker compose up -d --build
 ```
@@ -75,7 +66,7 @@ Open `http://127.0.0.1:8792` in your browser.
 
 ### Option 2: Prebuilt multi-arch image (AMD64 & ARM64)
 
-Once GitHub Actions publishes to GitHub Container Registry, edit `docker-compose.yml` to uncomment `image: ghcr.io/<owner>/<repo>:latest` (or run directly):
+Once GitHub Actions publishes to GitHub Container Registry, edit `docker-compose.yml` to uncomment `image: ghcr.io/optilabresearch/halmstad-fuel-tracker:latest` (or run directly):
 
 ```bash
 mkdir -p tankkoll/data && chown 1000:1000 tankkoll/data
@@ -84,7 +75,7 @@ docker run -d --name tankkoll \
   -v "$PWD/tankkoll/data:/app/data" \
   --env-file .env \
   --restart unless-stopped \
-  ghcr.io/<owner>/<repo>:latest
+  ghcr.io/optilabresearch/halmstad-fuel-tracker:latest
 ```
 
 ### What happens automatically on first boot?
@@ -161,6 +152,14 @@ Persistent state consists of the SQLite WAL database at **`./data/fuel_tracker.d
 
 Use **Download full backup** in Settings or `GET /api/backup/full.zip`. The archive contains a SQLite snapshot and its referenced receipts. Supply the owner credential when enabled. A DB-only download is available for database maintenance. Keep backups private and encrypted and record the time of the last verified restore.
 
+### CSV exchange
+
+Spreadsheet exports escape cells interpreted as formulas. TankKoll imports reverse that escaping for versioned exports. Use `?dry_run=true` on either import endpoint to review accepted and skipped rows without writing. Map vehicle and station IDs to the destination before importing across instances. Linked maintenance and fuel expenses are skipped by the expense import to avoid doubling source records. Use the full archive for migration, including receipts and linked records. CSV imports accept up to 5,000 rows and 2 MiB per file.
+
+### External services and privacy
+
+Map tiles reveal the displayed area and network address to the tile service. Geocoding and routing send submitted place names or relevant coordinates to Nominatim and OSRM. OCR sends selected images to the configured provider and can incur separate charges. The runtime disables URL access logging. If you add a reverse proxy, omit query strings from its access logs and set a retention period.
+
 ### Restore
 
 1. Stop the service and all external database clients.
@@ -204,8 +203,9 @@ docker compose exec tankkoll python -m app.cli --help
 docker compose exec tankkoll python -m app.cli sync-benchmarks
 docker compose exec tankkoll python -m app.cli sync-vehicles --remote
 
-# Run test suite
-docker compose exec tankkoll pytest /app/backend/tests/ -q
+# Run the test suite in a disposable container
+docker build --target test -t tankkoll:test .
+docker run --rm --network none -e FUEL_ENABLE_SCHEDULER=false tankkoll:test
 ```
 
 ### MCP Server (10 stdio tools)

@@ -2,8 +2,6 @@ from __future__ import annotations
 
 import base64
 import binascii
-import csv
-import io
 import os
 import re
 import secrets
@@ -16,26 +14,26 @@ from typing import Optional
 
 from fastapi import Depends, FastAPI, File, HTTPException, Query, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse
+from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 from starlette.background import BackgroundTask
 
 from .config import Settings, get_settings
+from .csv_io import MAX_CSV_ROWS, decode_row, export_csv, read_csv
 from .db import Database, VehicleHasFillUps
-from .fuel_log import normalize_fill_up
+from .fuel_log import parse_bool_strict, normalize_fill_up
 from .models import FUEL_TYPES
 from .net import OutboundPolicyError
 from .ownership_api import build_ownership_router
 from .sweden_api import build_sweden_router
 from .receipt_ocr import OcrError, check_ocr_rate_limit, get_ocr_status, scan_fuel_images
+from .request_limits import RequestBodyLimit
 from .service import FuelTrackerService
 from .vehicles import compute_detour_check
 
 FRONTEND_DIR = Path(__file__).resolve().parent.parent.parent / "frontend"
 
-MAX_CSV_BYTES = 2 * 1024 * 1024  # 2 MiB
-MAX_CSV_ROWS = 5000
 MIN_FREE_DISK_BYTES = 10 * 1024 * 1024  # 10 MiB
 
 
@@ -347,6 +345,7 @@ def create_app(
         lifespan=lifespan,
         root_path=cfg.root_path,
     )
+    application.add_middleware(RequestBodyLimit, ocr_limit=cfg.ocr_max_images * ((cfg.ocr_max_image_bytes + 2) // 3) * 4 + 131072)
     application.state.settings = cfg
     application.state.service = svc
 
@@ -399,6 +398,13 @@ def create_app(
         response.headers["X-Content-Type-Options"] = "nosniff"
         response.headers["Referrer-Policy"] = "no-referrer"
         response.headers["X-Frame-Options"] = "DENY"
+        if path == "/":
+            response.headers["Content-Security-Policy"] = (
+                "default-src 'self'; script-src 'self' https://unpkg.com https://cdn.jsdelivr.net; "
+                "style-src 'self' 'unsafe-inline' https://unpkg.com; "
+                "img-src 'self' data: blob: https://unpkg.com https://*.tile.openstreetmap.org; "
+                "object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self'"
+            )
         return response
 
     def require_admin(request: Request) -> None:
@@ -449,11 +455,11 @@ def create_app(
         )
 
     @application.get("/api/dashboard", tags=["dashboard"])
-    async def dashboard():
+    def dashboard():
         return svc.get_dashboard()
 
     @application.get("/api/stations", tags=["stations"])
-    async def list_stations(
+    def list_stations(
         fuel: Optional[str] = Query(None, description="bensin_95, bensin_98, diesel, e85, hvo100"),
         brand: Optional[str] = Query(None),
         max_distance_km: Optional[float] = Query(None, ge=0.1, le=100),
@@ -480,7 +486,7 @@ def create_app(
         return {"count": len(items), "fuel": fuel, "stations": items}
 
     @application.get("/api/stations/{station_id}", tags=["stations"])
-    async def get_station(
+    def get_station(
         station_id: str,
         include_history: bool = Query(True),
     ):
@@ -497,7 +503,7 @@ def create_app(
         return {"station_id": station_id, "is_favourite": val}
 
     @application.get("/api/compare", tags=["stations"])
-    async def compare_stations(
+    def compare_stations(
         ids: str = Query(..., description="Comma-separated station IDs"),
         fuel: str = Query("bensin_95"),
     ):
@@ -510,7 +516,7 @@ def create_app(
         return {"fuel": fuel, "stations": matched, "unmatched_ids": unmatched}
 
     @application.get("/api/history", tags=["history"])
-    async def price_history(
+    def price_history(
         fuel: str = Query("bensin_95"),
         days: int = Query(30, ge=1, le=10950),
         station_id: Optional[str] = Query(None),
@@ -518,7 +524,7 @@ def create_app(
         return svc.get_history_analysis(fuel_type=fuel, days=days, station_id=station_id)
 
     @application.get("/api/history/dashboard", tags=["history"])
-    async def history_dashboard(
+    def history_dashboard(
         fuel: str = Query("bensin_95"),
         range: str = Query("1y"),
         weekday_period: str = Query("3y"),
@@ -536,7 +542,7 @@ def create_app(
         return await svc.sync_benchmarks(force=force)
 
     @application.get("/api/savings", tags=["savings"])
-    async def savings(
+    def savings(
         fuel: str = Query("bensin_95"),
         tank_size_l: Optional[float] = Query(None, ge=10, le=200),
         consumption_l_per_100km: Optional[float] = Query(None, ge=1.0, le=30.0),
@@ -693,7 +699,7 @@ def create_app(
         return await svc.lookup_corridor(payload.from_q, payload.to_q, payload.radius_m)
 
     @application.get("/api/backup/db", tags=["system"], dependencies=[Depends(require_admin)])
-    async def backup_db():
+    def backup_db():
         fd, tmp_name = tempfile.mkstemp(suffix=".db")
         os.close(fd)
         try:
@@ -738,7 +744,7 @@ def create_app(
             raise HTTPException(status_code=exc.status_code, detail=str(exc))
 
     @application.get("/api/fuel-log", tags=["fuel-log"])
-    async def list_fuel_log(
+    def list_fuel_log(
         period: str = Query("all", pattern="^(all|month|year|custom)$"),
         start_date: Optional[str] = Query(None),
         end_date: Optional[str] = Query(None),
@@ -768,7 +774,8 @@ def create_app(
             raise HTTPException(status_code=400, detail=str(exc))
 
         if svc.db.find_duplicate_fill_up(
-            normalized["filled_at"], normalized["station_name"], normalized["litres"], normalized["total_paid_sek"]
+            normalized["filled_at"], normalized["station_name"], normalized["litres"], normalized["total_paid_sek"],
+            vehicle_id=normalized["vehicle_id"],
         ):
             raise HTTPException(status_code=409, detail="Duplicate entry detected for same date, station, litres and total.")
 
@@ -804,6 +811,8 @@ def create_app(
             normalized["litres"],
             normalized["total_paid_sek"],
             exclude_id=entry_id,
+            vehicle_id=normalized["vehicle_id"],
+            is_sample=bool(current.get("is_sample")),
         ):
             raise HTTPException(status_code=409, detail="Duplicate entry detected for same date, station, litres and total.")
 
@@ -828,49 +837,23 @@ def create_app(
         return {"deleted": entry_id}
 
     @application.get("/api/fuel-log/export.csv", tags=["fuel-log"])
-    async def export_fuel_log_csv():
+    def export_fuel_log_csv():
         cols = [
-            "filled_at", "station_name", "brand", "fuel_type", "odometer_km",
+            "filled_at", "vehicle_id", "station_id", "station_name", "brand", "fuel_type", "odometer_km",
             "litres", "pump_price_sek", "discount_sek", "effective_price_sek",
             "total_paid_sek", "is_full_tank", "missed_previous", "notes",
         ]
-        buf = io.StringIO()
-        w = csv.DictWriter(buf, fieldnames=cols)
-        w.writeheader()
-        for row in svc.db.list_fill_ups():
-            w.writerow({k: row.get(k, "") for k in cols})
-        return PlainTextResponse(
-            buf.getvalue(),
+        cols.append("is_sample")
+        return StreamingResponse(
+            export_csv(cols, svc.db.list_fill_ups()),
             media_type="text/csv",
             headers={"Content-Disposition": 'attachment; filename="tankkoll-fuel-log.csv"'},
         )
 
     @application.post("/api/fuel-log/import.csv", tags=["fuel-log"], dependencies=[Depends(require_admin)])
-    async def import_fuel_log_csv(file: UploadFile = File(...)):
-        # Bounded upload size (M04)
-        chunks: list[bytes] = []
-        total_bytes = 0
-        while True:
-            chunk = await file.read(65536)
-            if not chunk:
-                break
-            total_bytes += len(chunk)
-            if total_bytes > MAX_CSV_BYTES:
-                raise HTTPException(status_code=413, detail=f"CSV file exceeds {MAX_CSV_BYTES // (1024 * 1024)} MB limit.")
-            chunks.append(chunk)
-        raw_bytes = b"".join(chunks)
-        try:
-            text = raw_bytes.decode("utf-8-sig", errors="strict")
-        except UnicodeDecodeError:
-            raise HTTPException(status_code=400, detail="CSV file must be valid UTF-8.")
-
-        if not text.strip():
-            raise HTTPException(status_code=400, detail="CSV file is empty.")
-
-        first_line = text.splitlines()[0]
-        delimiter = ";" if first_line.count(";") > first_line.count(",") else ","
-        reader = csv.DictReader(io.StringIO(text), delimiter=delimiter)
-        headers = {h.strip() for h in (reader.fieldnames or []) if h}
+    async def import_fuel_log_csv(file: UploadFile = File(...), dry_run: bool = False):
+        reader = await read_csv(file)
+        headers = set(reader.fieldnames)
         required_qty = {"litres", "effective_price_sek", "total_paid_sek"}
         if "filled_at" not in headers or len(headers & required_qty) < 2:
             raise HTTPException(
@@ -886,8 +869,12 @@ def create_app(
                 errors.append({"row": idx, "error": f"Row limit exceeded ({MAX_CSV_ROWS})."})
                 break
             try:
+                r = decode_row(r)
+                sample = parse_bool_strict(r.get("is_sample") or False, "is_sample")
                 normalized = normalize_fill_up({
                     "filled_at": r.get("filled_at"),
+                    "vehicle_id": r.get("vehicle_id"),
+                    "station_id": r.get("station_id"),
                     "station_name": r.get("station_name") or "",
                     "brand": r.get("brand") or "",
                     "fuel_type": r.get("fuel_type") or "bensin_95",
@@ -901,23 +888,30 @@ def create_app(
                     "missed_previous": r.get("missed_previous", "false"),
                     "notes": r.get("notes") or "",
                 })
+                if normalized["vehicle_id"] is not None and not svc.db.get_user_vehicle(normalized["vehicle_id"]):
+                    raise ValueError("Unknown vehicle ID. Map the vehicle before importing.")
+                if normalized["station_id"] and not svc.db.get_station(normalized["station_id"]):
+                    raise ValueError("Unknown station ID. Map the station before importing.")
                 if svc.db.find_duplicate_fill_up(
                     normalized["filled_at"],
                     normalized["station_name"],
                     normalized["litres"],
                     normalized["total_paid_sek"],
+                    vehicle_id=normalized["vehicle_id"],
+                    is_sample=sample,
                 ):
                     skipped += 1
                     errors.append({"row": idx, "error": "duplicate"})
                     continue
-                normalized["is_sample"] = False
-                svc.db.create_fill_up(normalized)
+                normalized["is_sample"] = sample
+                if not dry_run:
+                    svc.db.create_fill_up(normalized)
                 imported += 1
-            except ValueError as exc:
+            except (ValueError, sqlite3.IntegrityError) as exc:
                 skipped += 1
                 if len(errors) < 50:
                     errors.append({"row": idx, "error": str(exc)})
-        return {"imported": imported, "skipped": skipped, "errors": errors}
+        return {"imported": 0 if dry_run else imported, "valid": imported, "skipped": skipped, "errors": errors}
 
     # ---- Vehicle Catalog & My Vehicle Endpoints ----
 

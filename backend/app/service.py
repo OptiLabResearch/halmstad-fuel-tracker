@@ -6,6 +6,7 @@ import json
 import logging
 import re
 import time
+import tempfile
 from collections import defaultdict
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -164,6 +165,7 @@ class FuelTrackerService:
         # Ephemeral in-memory price cache for providers where persistent storage is disallowed
         self._ephemeral_prices: dict[tuple[str, str, str], tuple[PriceObservation, float]] = {}
         self._refresh_lock = asyncio.Lock()
+        self._alert_dispatch_lock = asyncio.Lock()
         self._last_manual_refresh: float = 0.0
         self._bg_task: asyncio.Task | None = None
         self._http_client: httpx.AsyncClient | None = None
@@ -523,9 +525,7 @@ class FuelTrackerService:
         for k in expired:
             del self._ephemeral_prices[k]
 
-    def _reserve_for_provider(self, provider: FuelProvider, calls: int) -> tuple[bool, str | None, str, str]:
-        if not provider.is_configured():
-            return False, "API key missing", "", ""
+    def effective_provider_budget(self, provider: FuelProvider) -> tuple[int | None, int | None]:
         budgets = self.sweden_db.get_source_settings()
         budget_key = {"google_places": "google", "here_fuel": "here", "tomtom_places": "tomtom"}.get(provider.name)
         monthly = provider.monthly_limit
@@ -534,6 +534,12 @@ class FuelTrackerService:
             configured = budgets[f"{budget_key}_monthly_limit"]
             monthly = min(monthly, configured) if monthly is not None else configured
             daily = budgets.get(f"{budget_key}_daily_limit")
+        return monthly, daily
+
+    def _reserve_for_provider(self, provider: FuelProvider, calls: int) -> tuple[bool, str | None, str, str]:
+        if not provider.is_configured():
+            return False, "API key missing", "", ""
+        monthly, daily = self.effective_provider_budget(provider)
         allowed, used, month, day = self.db.try_reserve_quota(
             provider.name, calls, monthly, daily_limit=daily
         )
@@ -1322,6 +1328,7 @@ class FuelTrackerService:
                     "price_kind": top["selected_price"]["price_kind"],
                     "updated_at": top["selected_price"]["updated_at"],
                     "freshness": top["selected_price"]["freshness"],
+                    "age_hours": top["selected_price"]["age_hours"],
                 },
                 "average": avg,
                 "min": min(eff_vals),
@@ -1744,15 +1751,28 @@ class FuelTrackerService:
             source=str(meta.get("source") or "cardata.wiki"),
             source_version=str(meta.get("version") or ""),
         )
+        (self.db.db_path.parent / "vehicle_catalog" / "vehicles_catalog_meta.json").unlink(missing_ok=True)
         return {"loaded": loaded, "meta": meta}
 
     async def sync_vehicle_catalog_remote(self) -> dict[str, Any]:
-        meta = await fetch_and_write_cardata_catalog()
-        reloaded = self.reload_vehicle_catalog_from_bundle()
-        return {"ok": True, "loaded": reloaded["loaded"], "meta": meta}
+        catalog_dir = self.db.db_path.parent / "vehicle_catalog"
+        catalog_dir.mkdir(exist_ok=True)
+        with tempfile.TemporaryDirectory(dir=catalog_dir) as temporary:
+            csv_path = Path(temporary) / "vehicles_catalog.csv.gz"
+            meta_path = Path(temporary) / "vehicles_catalog_meta.json"
+            meta = await fetch_and_write_cardata_catalog(out_csv_gz=csv_path, out_meta=meta_path)
+            rows = load_catalog_rows(csv_path)
+            if not rows:
+                raise ValueError("Remote catalog contained no valid vehicle rows.")
+            loaded = self.db.replace_vehicle_catalog(
+                rows, source=str(meta.get("source") or "cardata.wiki"), source_version=str(meta.get("version") or ""),
+            )
+            meta_path.replace(catalog_dir / meta_path.name)
+        return {"ok": True, "loaded": loaded, "meta": meta}
 
     def get_vehicle_catalog_info(self) -> dict[str, Any]:
-        meta = dict(get_catalog_meta())
+        local_meta = self.db.db_path.parent / "vehicle_catalog" / "vehicles_catalog_meta.json"
+        meta = dict(get_catalog_meta(local_meta) if local_meta.is_file() else get_catalog_meta())
         meta["db_rows"] = self.db.count_vehicle_catalog()
         return meta
 
@@ -2121,7 +2141,7 @@ class FuelTrackerService:
         for name, prov in self.providers.items():
             u = usage.get(name, {})
             used = int(u.get("month_calls", 0))
-            limit = prov.monthly_limit
+            limit, _ = self.effective_provider_budget(prov)
             remaining = max(0, limit - used) if limit is not None else None
             out.append({
                 "name": name,
@@ -2283,37 +2303,29 @@ class FuelTrackerService:
         return created_events
 
     async def dispatch_pending_alerts(self, max_attempts: int = 5) -> int:
-        """Deliver queued alert events via Telegram and/or webhook with bounded retries."""
-        pending = self.db.list_pending_alert_events(max_attempts=max_attempts, limit=20)
-        if not pending:
-            return 0
-        has_tg = self.is_telegram_configured()
-        has_wh = bool((self.get_user_settings(include_secrets=True).get("webhook_url") or "").strip())
-        if not has_tg and not has_wh:
-            return 0
-        sent = 0
-        for ev in pending:
-            msg = _format_alert_message(ev)
-            any_ok = False
-            errors: list[str] = []
-            if has_tg:
-                tg_ok, tg_err = await self.send_telegram_result(msg)
-                if tg_ok:
-                    any_ok = True
-                elif tg_err:
-                    errors.append(f"telegram:{tg_err}")
-            if has_wh:
-                wh_ok, wh_err = await self.send_webhook_result(msg)
-                if wh_ok:
-                    any_ok = True
-                elif wh_err:
-                    errors.append(f"webhook:{wh_err}")
-            if any_ok:
-                self.db.update_alert_delivery(ev["id"], "sent", "; ".join(errors) if errors else None)
-                sent += 1
-            else:
-                self.db.update_alert_delivery(ev["id"], "failed", "; ".join(errors) or "delivery_failed")
-        return sent
+        """Retry each configured channel independently and persist acknowledgments."""
+        async with self._alert_dispatch_lock:
+            channels = {}
+            if self.is_telegram_configured():
+                channels["telegram"] = self.send_telegram_result
+            if (self.get_user_settings(include_secrets=True).get("webhook_url") or "").strip():
+                channels["webhook"] = self.send_webhook_result
+            if not channels or max_attempts < 1:
+                return 0
+            sent = 0
+            for event in self.db.list_pending_alert_events(max_attempts=max_attempts, limit=20):
+                states = json.loads(event["delivery_channels"])
+                message = _format_alert_message(event)
+                status = event["delivery_status"]
+                for channel, send in channels.items():
+                    state = states.get(channel, {})
+                    if state.get("sent") or state.get("attempts", 0) >= max_attempts:
+                        continue
+                    ok, error = await send(message)
+                    status = self.db.record_alert_channel(event["id"], channel, ok, error, tuple(channels))
+                if status == "sent":
+                    sent += 1
+            return sent
 
     async def start_scheduler(self) -> None:
         if not self.settings.enable_scheduler:

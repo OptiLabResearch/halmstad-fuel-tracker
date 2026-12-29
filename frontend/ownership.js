@@ -467,32 +467,34 @@
       ${s.loan_principal_excluded_sek > 0 ? ` · <em>${fmtKr(s.loan_principal_excluded_sek)} loan principal shown separately from operating and economic costs</em>` : ""}
     `;
 
-    // Stacked monthly trend chart
-    const canvas = document.getElementById("ownTrendChart");
-    if (ownState.trendChart) ownState.trendChart.destroy();
-    const trend = d.monthly_trend || [];
-    ownState.trendChart = new Chart(canvas, {
-      type: "bar",
-      data: {
-        labels: trend.map((m) => m.month),
-        datasets: [
-          { label: "Variable (incl. fuel)", data: trend.map((m) => m.variable_sek), backgroundColor: "#059669", stack: "s" },
-          { label: "Fixed", data: trend.map((m) => m.fixed_sek), backgroundColor: "#2563eb", stack: "s" },
-          { label: "Financing / Leasing", data: trend.map((m) => m.financing_sek), backgroundColor: "#d97706", stack: "s" },
-        ],
-      },
-      options: {
-        responsive: true,
-        maintainAspectRatio: false,
-        scales: {
-          x: { stacked: true },
-          y: { stacked: true, beginAtZero: true, title: { display: true, text: "SEK" } },
+    if (await ensureCharts()) {
+      // Stacked monthly trend chart
+      const canvas = document.getElementById("ownTrendChart");
+      if (ownState.trendChart) ownState.trendChart.destroy();
+      const trend = d.monthly_trend || [];
+      ownState.trendChart = new Chart(canvas, {
+        type: "bar",
+        data: {
+          labels: trend.map((m) => m.month),
+          datasets: [
+            { label: "Variable (incl. fuel)", data: trend.map((m) => m.variable_sek), backgroundColor: "#059669", stack: "s" },
+            { label: "Fixed", data: trend.map((m) => m.fixed_sek), backgroundColor: "#2563eb", stack: "s" },
+            { label: "Financing / Leasing", data: trend.map((m) => m.financing_sek), backgroundColor: "#d97706", stack: "s" },
+          ],
         },
-        plugins: {
-          tooltip: { mode: "index", intersect: false },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          scales: {
+            x: { stacked: true },
+            y: { stacked: true, beginAtZero: true, title: { display: true, text: "SEK" } },
+          },
+          plugins: {
+            tooltip: { mode: "index", intersect: false },
+          },
         },
-      },
-    });
+      });
+    }
 
     // Category breakdown bars
     const cats = d.category_breakdown || [];
@@ -701,6 +703,11 @@
             </select>
           </label>
         </div>
+        <label class="field"><span>Settled amount (SEK, optional for foreign currency)</span>
+          <input type="number" id="emSettled" min="0" max="500000000" step="0.01"
+                 placeholder="Uses an approximate rate when blank"
+                 value="${existing && existing.currency !== "SEK" ? existing.amount_sek : ""}" />
+        </label>
         <div class="two-col">
           <label class="field"><span>Category *</span><select id="emCat">${catOpts}</select></label>
           <label class="field"><span>Subcategory</span><input type="text" id="emSubcat" list="emSubcatList" value="${esc(existing?.subcategory || "")}" placeholder="Optional" /><datalist id="emSubcatList"></datalist></label>
@@ -786,6 +793,8 @@
           recurrence_freq: recChk.checked ? body.querySelector("#emFreq").value : null,
           is_loan_principal: body.querySelector("#emPrincipal").checked,
         };
+        const settled = body.querySelector("#emSettled").value;
+        if (settled !== "") payload.amount_sek = Number(settled);
         if (!isEdit && recChk.checked) {
           payload.create_recurring_rule = !!body.querySelector("#emCreateRule")?.checked;
         }
@@ -1648,7 +1657,6 @@
     bindOwnershipEvents();
     syncContextualTopbar("overview");
     loadOverviewSummary();
-    ensureCategoriesAndVehicles().catch(() => {});
     if (window.location.hash) {
       applyHashRoute();
     }

@@ -61,7 +61,8 @@ def test_db_duplicate_detection_and_sample_clear(tmp_path: Path):
         "litres": 50.0, "pump_price_sek": 18.09, "effective_price_sek": 18.09,
         "total_paid_sek": 904.50, "is_sample": True,
     })
-    assert db.find_duplicate_fill_up("2026-12-01T15:00:00Z", "ingo", 50.0, 904.50) is True
+    assert db.find_duplicate_fill_up("2026-12-01T15:00:00Z", "ingo", 50.0, 904.50, is_sample=True) is True
+    assert db.find_duplicate_fill_up("2026-12-01T15:00:00Z", "ingo", 50.0, 904.50) is False
     assert db.find_duplicate_fill_up("2026-12-02T12:00:00Z", "ingo", 50.0, 904.50) is False
     assert db.delete_sample_fill_ups() == 1
     assert db.list_fill_ups() == []

@@ -1,8 +1,6 @@
 """FastAPI router for Ownership Costs, Expenses, Maintenance, Insurance, Reminders & Full Backup."""
 from __future__ import annotations
 
-import csv
-import io
 import os
 import re
 import sqlite3
@@ -13,7 +11,7 @@ from pathlib import Path
 from typing import Any, Callable, Optional
 
 from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile
-from fastapi.responses import FileResponse, PlainTextResponse, Response
+from fastapi.responses import FileResponse, StreamingResponse, Response
 from pydantic import BaseModel, Field
 from starlette.background import BackgroundTask
 
@@ -32,8 +30,7 @@ from .ownership import (
     validate_receipt_bytes,
 )
 
-MAX_CSV_BYTES = 2 * 1024 * 1024
-MAX_CSV_ROWS = 5000
+from .csv_io import MAX_CSV_ROWS, decode_row, export_csv, read_csv
 
 
 class CategoryIn(BaseModel):
@@ -49,6 +46,7 @@ class ExpenseIn(BaseModel):
     expense_date: str
     amount: float = Field(..., ge=0, le=5_000_000)
     currency: str = Field("SEK", max_length=6)
+    amount_sek: Optional[float] = Field(None, ge=0, le=500_000_000)
     category: str = Field("other", max_length=60)
     subcategory: str = Field("", max_length=80)
     merchant: str = Field("", max_length=120)
@@ -66,6 +64,7 @@ class ExpensePatch(BaseModel):
     expense_date: Optional[str] = None
     amount: Optional[float] = Field(None, ge=0, le=5_000_000)
     currency: Optional[str] = Field(None, max_length=6)
+    amount_sek: Optional[float] = Field(None, ge=0, le=500_000_000)
     category: Optional[str] = Field(None, max_length=60)
     subcategory: Optional[str] = Field(None, max_length=80)
     merchant: Optional[str] = Field(None, max_length=120)
@@ -270,7 +269,7 @@ def build_ownership_router(svc: Any, require_admin: Callable[..., None]) -> APIR
 
     # ---- Compact Overview Summary (no duplication of sub-pages) ----
     @router.get("/api/overview/summary", tags=["overview"])
-    async def overview_summary():
+    def overview_summary():
         vehicles = svc.db.list_user_vehicles()
         active = next((v for v in vehicles if v["is_active"]), vehicles[0] if vehicles else None)
         active_vid = active["id"] if active else None
@@ -326,7 +325,7 @@ def build_ownership_router(svc: Any, require_admin: Callable[..., None]) -> APIR
 
     # ---- Ownership Overview (TCO Dashboard) ----
     @router.get("/api/ownership/overview", tags=["ownership"])
-    async def ownership_overview(
+    def ownership_overview(
         range: str = Query("rolling_12m", pattern="^(current_month|current_year|previous_year|rolling_12m|all_time|custom)$"),
         start_date: Optional[str] = Query(None),
         end_date: Optional[str] = Query(None),
@@ -385,7 +384,7 @@ def build_ownership_router(svc: Any, require_admin: Callable[..., None]) -> APIR
 
     # ---- Expenses ----
     @router.get("/api/ownership/expenses", tags=["ownership"])
-    async def list_expenses(
+    def list_expenses(
         vehicle_id: Optional[int] = Query(None),
         category: Optional[str] = Query(None),
         start_date: Optional[str] = Query(None),
@@ -445,7 +444,10 @@ def build_ownership_router(svc: Any, require_admin: Callable[..., None]) -> APIR
             raise HTTPException(status_code=404, detail="Expense not found")
         if cur.get("source_type") == "fuel_log":
             raise HTTPException(status_code=400, detail="Edit Fuel Log entries on the Fuel Log page to prevent data drift.")
-        merged = {**cur, **payload.model_dump(exclude_unset=True)}
+        changes = payload.model_dump(exclude_unset=True)
+        merged = {**cur, **changes}
+        if "amount_sek" not in changes and any(merged[key] != cur[key] for key in ("amount", "currency")):
+            merged.pop("amount_sek", None)
         try:
             norm = normalize_expense(merged, valid_categories=_valid_cat_keys())
         except ValueError as exc:
@@ -523,46 +525,22 @@ def build_ownership_router(svc: Any, require_admin: Callable[..., None]) -> APIR
         return updated
 
     @router.get("/api/ownership/expenses/export.csv", tags=["ownership"])
-    async def export_expenses_csv(vehicle_id: Optional[int] = Query(None)):
+    def export_expenses_csv(vehicle_id: Optional[int] = Query(None)):
         cols = [
             "expense_date", "vehicle_id", "amount", "currency", "amount_sek",
             "category", "subcategory", "merchant", "description", "odometer_km",
             "is_recurring", "recurrence_freq", "is_loan_principal", "source_type", "notes",
         ]
-        buf = io.StringIO()
-        w = csv.DictWriter(buf, fieldnames=cols)
-        w.writeheader()
-        for row in odb.list_expenses(vehicle_id=vehicle_id, limit=None):
-            w.writerow({k: row.get(k, "") for k in cols})
-        return PlainTextResponse(
-            buf.getvalue(),
+        return StreamingResponse(
+            export_csv(cols, odb.iter_expenses_for_export(vehicle_id)),
             media_type="text/csv",
             headers={"Content-Disposition": 'attachment; filename="tankkoll-expenses.csv"'},
         )
 
     @router.post("/api/ownership/expenses/import.csv", tags=["ownership"], dependencies=[Depends(require_admin)])
-    async def import_expenses_csv(file: UploadFile = File(...)):
-        chunks: list[bytes] = []
-        total_bytes = 0
-        while True:
-            chunk = await file.read(65536)
-            if not chunk:
-                break
-            total_bytes += len(chunk)
-            if total_bytes > MAX_CSV_BYTES:
-                raise HTTPException(status_code=413, detail="CSV file exceeds 2 MB limit.")
-            chunks.append(chunk)
-        raw_bytes = b"".join(chunks)
-        try:
-            text = raw_bytes.decode("utf-8-sig", errors="strict")
-        except UnicodeDecodeError:
-            raise HTTPException(status_code=400, detail="CSV file must be valid UTF-8.")
-        if not text.strip():
-            raise HTTPException(status_code=400, detail="CSV file is empty.")
-        first_line = text.splitlines()[0]
-        delimiter = ";" if first_line.count(";") > first_line.count(",") else ","
-        reader = csv.DictReader(io.StringIO(text), delimiter=delimiter)
-        headers = {h.strip() for h in (reader.fieldnames or []) if h}
+    async def import_expenses_csv(file: UploadFile = File(...), dry_run: bool = False):
+        reader = await read_csv(file)
+        headers = set(reader.fieldnames)
         if not ({"expense_date", "date"} & headers) or "amount" not in headers:
             raise HTTPException(status_code=400, detail="CSV must include 'expense_date' (or 'date') and 'amount'.")
         valid_cats = _valid_cat_keys()
@@ -574,13 +552,16 @@ def build_ownership_router(svc: Any, require_admin: Callable[..., None]) -> APIR
             if idx - 1 > MAX_CSV_ROWS:
                 errors.append({"row": idx, "error": f"Row limit exceeded ({MAX_CSV_ROWS})."})
                 break
-            if (r.get("source_type") or "").strip().lower() == "fuel_log":
-                skipped += 1
-                continue
             try:
+                exported = "tankkoll_csv_version" in r
+                r = decode_row(r)
+                if (r.get("source_type") or "").strip().lower() in {"fuel_log", "maintenance"}:
+                    skipped += 1
+                    continue
                 norm = normalize_expense(
                     {
-                        "vehicle_id": r.get("vehicle_id") or default_vid,
+                        "vehicle_id": r.get("vehicle_id") or (None if exported else default_vid),
+                        "amount_sek": r.get("amount_sek"),
                         "expense_date": r.get("expense_date") or r.get("date"),
                         "amount": r.get("amount"),
                         "currency": r.get("currency") or "SEK",
@@ -596,16 +577,22 @@ def build_ownership_router(svc: Any, require_admin: Callable[..., None]) -> APIR
                     },
                     valid_categories=valid_cats,
                 )
-                if odb.find_duplicate_expense(norm["expense_date"], norm["amount_sek"], norm["category"], norm["merchant"]):
+                if norm["vehicle_id"] is not None and not svc.db.get_user_vehicle(norm["vehicle_id"]):
+                    raise ValueError("Unknown vehicle ID. Map the vehicle before importing.")
+                if odb.find_duplicate_expense(
+                    norm["expense_date"], norm["amount_sek"], norm["category"], norm["merchant"],
+                    vehicle_id=norm["vehicle_id"],
+                ):
                     skipped += 1
                     continue
-                odb.create_expense(norm)
+                if not dry_run:
+                    odb.create_expense(norm)
                 imported += 1
-            except ValueError as exc:
+            except (ValueError, sqlite3.IntegrityError) as exc:
                 skipped += 1
                 if len(errors) < 40:
                     errors.append({"row": idx, "error": str(exc)})
-        return {"imported": imported, "skipped": skipped, "errors": errors}
+        return {"imported": 0 if dry_run else imported, "valid": imported, "skipped": skipped, "errors": errors}
 
     # ---- Recurring Expense Rules ----
     @router.get("/api/ownership/recurring", tags=["ownership"])
@@ -925,23 +912,24 @@ def build_ownership_router(svc: Any, require_admin: Callable[..., None]) -> APIR
 
     # ---- Full Backup ZIP (SQLite online backup + receipt attachments) ----
     @router.get("/api/backup/full.zip", tags=["system"], dependencies=[Depends(require_admin)])
-    async def backup_full_zip():
+    def backup_full_zip():
         fd_db, tmp_db = tempfile.mkstemp(suffix=".db")
         os.close(fd_db)
         fd_zip, tmp_zip = tempfile.mkstemp(suffix=".zip")
         os.close(fd_zip)
         try:
-            with closing(sqlite3.connect(str(svc.db.db_path))) as src, closing(sqlite3.connect(tmp_db)) as dst:
-                src.backup(dst)
-            with zipfile.ZipFile(tmp_zip, "w", compression=zipfile.ZIP_DEFLATED) as zf:
-                zf.write(tmp_db, arcname="fuel_tracker.db")
-                rdir = odb.receipts_dir
-                with closing(sqlite3.connect(tmp_db)) as snapshot:
-                    for (name,) in snapshot.execute("SELECT DISTINCT receipt_path FROM expenses WHERE receipt_path IS NOT NULL"):
-                        path = (rdir / Path(name).name).resolve()
-                        if not path.is_relative_to(rdir.resolve()) or not path.is_file():
-                            raise RuntimeError("Backup is missing a receipt referenced by the database")
-                        zf.write(path, arcname=f"receipts/{path.name}")
+            with svc.db._lock:
+                with closing(sqlite3.connect(str(svc.db.db_path))) as src, closing(sqlite3.connect(tmp_db)) as dst:
+                    src.backup(dst)
+                with zipfile.ZipFile(tmp_zip, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+                    zf.write(tmp_db, arcname="fuel_tracker.db")
+                    rdir = odb.receipts_dir
+                    with closing(sqlite3.connect(tmp_db)) as snapshot:
+                        for (name,) in snapshot.execute("SELECT DISTINCT receipt_path FROM expenses WHERE receipt_path IS NOT NULL"):
+                            path = (rdir / Path(name).name).resolve()
+                            if not path.is_relative_to(rdir.resolve()) or not path.is_file():
+                                raise RuntimeError("Backup is missing a receipt referenced by the database")
+                            zf.write(path, arcname=f"receipts/{path.name}")
         except Exception:
             _safe_unlink(tmp_db)
             _safe_unlink(tmp_zip)

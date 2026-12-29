@@ -4,9 +4,10 @@ from __future__ import annotations
 import json
 import sqlite3
 import uuid
+from contextlib import closing
 from datetime import date, datetime, timezone
 from pathlib import Path
-from typing import Any
+from typing import Any, Iterator
 
 from .models import utcnow_iso
 from .fuel_log import parse_fill_dt, STOCKHOLM_TZ
@@ -530,18 +531,29 @@ class OwnershipDB:
             row = conn.execute("SELECT * FROM expenses WHERE id = ?", (expense_id,)).fetchone()
             return _row_to_expense(row) if row else None
 
-    def find_duplicate_expense(self, expense_date: str, amount_sek: float, category: str, merchant: str) -> bool:
+    def iter_expenses_for_export(self, vehicle_id: int | None) -> Iterator[dict[str, Any]]:
+        # A separate read connection gives the download a consistent SQLite snapshot.
+        with closing(self.db._connect()) as conn:
+            rows = conn.execute(
+                "SELECT * FROM expenses WHERE (? IS NULL OR vehicle_id = ?) ORDER BY expense_date DESC, id DESC",
+                (vehicle_id, vehicle_id),
+            )
+            for row in rows:
+                yield _row_to_expense(row)
+
+    def find_duplicate_expense(self, expense_date: str, amount_sek: float, category: str, merchant: str, *, vehicle_id: int | None = None) -> bool:
         with self.db._conn() as conn:
             row = conn.execute(
                 """
                 SELECT id FROM expenses
                 WHERE expense_date = ?
+                  AND vehicle_id IS ?
                   AND category = ?
                   AND abs(amount_sek - ?) < 0.05
                   AND lower(merchant) = lower(?)
                 LIMIT 1
                 """,
-                (expense_date, category, amount_sek, merchant),
+                (expense_date, vehicle_id, category, amount_sek, merchant),
             ).fetchone()
             return row is not None
 
@@ -640,25 +652,30 @@ class OwnershipDB:
             pass
 
     def save_receipt(self, expense_id: int, raw: bytes, original_name: str, mime_type: str, ext: str) -> dict[str, Any] | None:
-        existing = self.get_expense(expense_id)
-        if not existing:
-            return None
-        stored_name = f"{uuid.uuid4().hex}{ext}"
-        target = (self.receipts_dir / stored_name).resolve()
-        if not target.is_relative_to(self.receipts_dir.resolve()):
-            raise ValueError("Invalid receipt path.")
-        target.write_bytes(raw)
-        old_path = existing.get("receipt_path")
-        clean_orig = Path(original_name or "receipt").name[:120]
-        with self.db._conn() as conn:
-            conn.execute(
-                "UPDATE expenses SET receipt_path = ?, receipt_name = ?, receipt_mime = ?, updated_at = ? WHERE id = ?",
-                (stored_name, clean_orig, mime_type, utcnow_iso(), expense_id),
-            )
-            row = conn.execute("SELECT * FROM expenses WHERE id = ?", (expense_id,)).fetchone()
-        if old_path:
-            self._safe_delete_receipt_file(old_path)
-        return _row_to_expense(row) if row else None
+        with self.db._lock:
+            existing = self.get_expense(expense_id)
+            if not existing:
+                return None
+            stored_name = f"{uuid.uuid4().hex}{ext}"
+            target = (self.receipts_dir / stored_name).resolve()
+            if not target.is_relative_to(self.receipts_dir.resolve()):
+                raise ValueError("Invalid receipt path.")
+            target.write_bytes(raw)
+            old_path = existing.get("receipt_path")
+            clean_orig = Path(original_name or "receipt").name[:120]
+            try:
+                with self.db._conn() as conn:
+                    conn.execute(
+                        "UPDATE expenses SET receipt_path = ?, receipt_name = ?, receipt_mime = ?, updated_at = ? WHERE id = ?",
+                        (stored_name, clean_orig, mime_type, utcnow_iso(), expense_id),
+                    )
+                    row = conn.execute("SELECT * FROM expenses WHERE id = ?", (expense_id,)).fetchone()
+            except Exception:
+                self._safe_delete_receipt_file(stored_name)
+                raise
+            if old_path:
+                self._safe_delete_receipt_file(old_path)
+            return _row_to_expense(row) if row else None
 
     def get_receipt_file(self, expense_id: int) -> tuple[Path, str, str] | None:
         exp = self.get_expense(expense_id)
@@ -978,6 +995,7 @@ class OwnershipDB:
             "odometer_km", "cost_sek", "parts_cost_sek", "labour_cost_sek",
             "status", "next_service_date", "next_service_odometer_km", "notes",
         }
+        receipt = None
         with self.db._conn() as conn:
             cur_row = conn.execute("SELECT * FROM maintenance_records WHERE id = ?", (rec_id,)).fetchone()
             if not cur_row:
@@ -1035,10 +1053,14 @@ class OwnershipDB:
                     conn.execute("UPDATE maintenance_records SET expense_id = ? WHERE id = ?", (erow["id"], rec_id))
                     updated["expense_id"] = int(erow["id"])
             else:
-                conn.execute("DELETE FROM expenses WHERE source_type = 'maintenance' AND source_id = ?", (rec_id,))
+                receipt = conn.execute(
+                    "DELETE FROM expenses WHERE source_type = 'maintenance' AND source_id = ? RETURNING receipt_path", (rec_id,)
+                ).fetchone()
                 conn.execute("UPDATE maintenance_records SET expense_id = NULL WHERE id = ?", (rec_id,))
                 updated["expense_id"] = None
-            return updated
+        if receipt:
+            self._safe_delete_receipt_file(receipt["receipt_path"])
+        return updated
 
     def delete_maintenance_record(self, rec_id: int) -> bool:
         with self.db._lock:

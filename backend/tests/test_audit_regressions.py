@@ -495,3 +495,67 @@ def test_owner_auth_covers_private_reads_and_downloads(tmp_path: Path):
     assert response.status_code == 200
     assert response.headers["cache-control"] == "no-store"
     assert client.get("/api/my-vehicles", headers={"Authorization": "Bearer fixture-secret"}).status_code == 200
+
+
+def test_csv_preserves_metadata_and_settled_amount(tmp_path: Path):
+    client = TestClient(create_app(Settings(data_dir=tmp_path, enable_scheduler=False)))
+    vehicle = client.post("/api/my-vehicles", json={"nickname": "Test", "make": "Volvo", "model": "V70", "fuel_type": "bensin_95"}).json()
+    vid = vehicle["id"]
+    expense = {
+        "vehicle_id": vid, "expense_date": "2025-01-02", "amount": 100,
+        "currency": "EUR", "amount_sek": 1111.25, "notes": "=literal",
+    }
+    created = client.post("/api/ownership/expenses", json=expense).json()["expense"]
+    exported = client.get("/api/ownership/expenses/export.csv").content
+    assert b"'=literal" in exported
+    path = "/api/ownership/expenses/import.csv"
+    assert client.delete(f"/api/ownership/expenses/{created['id']}").status_code == 200
+    files = {"file": ("expenses.csv", exported, "text/csv")}
+    assert client.post(path + "?dry_run=true", files=files).json()["valid"] == 1
+    assert client.app.state.service.ownership_db.list_expenses() == []
+    assert client.post(path, files=files).json()["imported"] == 1
+    restored = client.app.state.service.ownership_db.list_expenses()[0]
+    assert restored["amount_sek"] == 1111.25
+    assert restored["notes"] == "=literal"
+    assert restored["vehicle_id"] == vid
+
+    payload = "tankkoll_csv_version,filled_at,vehicle_id,litres,total_paid_sek,is_sample,notes\n"
+    payload += f"1,2025-01-03,{vid},40,720,true,'@literal\n"
+    imported = client.post("/api/fuel-log/import.csv", files={"file": ("fuel.csv", payload)})
+    assert imported.json()["imported"] == 1
+    row = client.app.state.service.db.list_fill_ups()[0]
+    assert (row["vehicle_id"], row["is_sample"], row["notes"]) == (vid, True, "@literal")
+    assert len(client.app.state.service.ownership_db.list_expenses()) == 1
+
+
+def test_alert_retry_keeps_channel_acknowledgement_after_restart(tmp_path: Path):
+    cfg = Settings(data_dir=tmp_path, enable_scheduler=False)
+    svc = FuelTrackerService(cfg)
+    svc.db.set_setting("webhook_url", "https://example.com/hook")
+    svc.db.upsert_station({"id": "st", "name": "Test", "brand": "INGO", "lat": 56.67, "lon": 12.85})
+    svc.db.create_alert("bensin_95", 19.0)
+    svc.submit_manual_report("st", "bensin_95", 18.0)
+    with (
+        patch.object(svc, "is_telegram_configured", return_value=True),
+        patch.object(svc, "send_telegram_result", new=AsyncMock(return_value=(True, None))) as telegram,
+        patch.object(svc, "send_webhook_result", new=AsyncMock(return_value=(False, "temporary"))),
+    ):
+        assert asyncio.run(svc.dispatch_pending_alerts()) == 0
+        telegram.assert_awaited_once()
+
+    restarted = FuelTrackerService(cfg)
+    with (
+        patch.object(restarted, "is_telegram_configured", return_value=True),
+        patch.object(restarted, "send_telegram_result", new=AsyncMock()) as telegram,
+        patch.object(restarted, "send_webhook_result", new=AsyncMock(return_value=(True, None))) as webhook,
+    ):
+        assert asyncio.run(restarted.dispatch_pending_alerts()) == 1
+        telegram.assert_not_awaited()
+        webhook.assert_awaited_once()
+    assert restarted.db.list_alert_events()[0]["delivery_status"] == "sent"
+
+
+def test_api_body_limit(tmp_path: Path):
+    client = TestClient(create_app(Settings(data_dir=tmp_path, enable_scheduler=False)))
+    assert client.post("/api/fuel-log", content=b" " * (1024 * 1024 + 1)).status_code == 413
+    assert client.post("/api/fuel-log", content=iter((b" " * 700000, b" " * 700000))).status_code == 413

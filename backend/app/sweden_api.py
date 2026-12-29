@@ -38,9 +38,9 @@ def build_sweden_router(svc: Any, require_admin: Callable[..., None]) -> APIRout
     sw = svc.sweden_db
 
     @router.get("/api/sweden/overview", tags=["sweden"])
-    async def sweden_overview():
+    def sweden_overview():
         meta = sw.get_meta_summary()
-        allowed, budget = sw.check_here_budget()
+        allowed, budget = sw.check_here_budget(svc.providers["here_fuel"].monthly_limit)
         return {
             "national_references": sw.get_national_references(),
             "fuels": SWEDISH_FUEL_DISPLAY,
@@ -56,14 +56,14 @@ def build_sweden_router(svc: Any, require_admin: Callable[..., None]) -> APIRout
         }
 
     @router.get("/api/sweden/regions", tags=["sweden"])
-    async def sweden_regions(fuel: str = Query("bensin_95")):
+    def sweden_regions(fuel: str = Query("bensin_95")):
         if fuel not in SWEDISH_FUEL_DISPLAY:
             fuel = "bensin_95"
         items = sw.list_regions(fuel_type=fuel)
         return {"fuel": fuel, "count": len(items), "regions": items}
 
     @router.get("/api/sweden/municipalities", tags=["sweden"])
-    async def sweden_municipalities(
+    def sweden_municipalities(
         fuel: str = Query("bensin_95"),
         region_code: Optional[str] = Query(None),
         q: Optional[str] = Query(None),
@@ -74,7 +74,7 @@ def build_sweden_router(svc: Any, require_admin: Callable[..., None]) -> APIRout
         return {"fuel": fuel, "count": len(items), "municipalities": items}
 
     @router.get("/api/sweden/geojson/regions", tags=["sweden"])
-    async def sweden_regions_geojson(fuel: str = Query("bensin_95")):
+    def sweden_regions_geojson(fuel: str = Query("bensin_95")):
         if fuel not in SWEDISH_FUEL_DISPLAY:
             fuel = "bensin_95"
         stats_by_code = {r["code"]: r for r in sw.list_regions(fuel_type=fuel)}
@@ -98,7 +98,7 @@ def build_sweden_router(svc: Any, require_admin: Callable[..., None]) -> APIRout
         return geo
 
     @router.get("/api/sweden/stations", tags=["sweden"])
-    async def sweden_stations(
+    def sweden_stations(
         fuel: str = Query("bensin_95"),
         region_code: Optional[str] = Query(None),
         municipality_code: Optional[str] = Query(None),
@@ -169,7 +169,7 @@ def build_sweden_router(svc: Any, require_admin: Callable[..., None]) -> APIRout
         if not payload.force:
             cached = sw.get_refresh_cache(scope_key) or (sw.get_refresh_cache(parent_key) if parent_key else None)
             if cached and cached.get("is_fresh"):
-                _, budget = sw.check_here_budget()
+                _, budget = sw.check_here_budget(svc.providers["here_fuel"].monthly_limit)
                 return {
                     "ok": True,
                     "cached": True,
@@ -181,7 +181,7 @@ def build_sweden_router(svc: Any, require_admin: Callable[..., None]) -> APIRout
                 }
 
         # Strict daily & monthly budget guard BEFORE dispatching any request
-        allowed, budget = sw.check_here_budget()
+        allowed, budget = sw.check_here_budget(svc.providers["here_fuel"].monthly_limit)
         if not allowed:
             return {
                 "ok": False,
@@ -196,7 +196,7 @@ def build_sweden_router(svc: Any, require_admin: Callable[..., None]) -> APIRout
         ttl_h = int(cfg["region_refresh_ttl_hours"])
         ok_res, reason, month, day = svc._reserve_for_provider(here_prov, 1)
         if not ok_res:
-            _, b2 = sw.check_here_budget()
+            _, b2 = sw.check_here_budget(svc.providers["here_fuel"].monthly_limit)
             return {
                 "ok": False,
                 "quota_exhausted": True,
@@ -219,7 +219,7 @@ def build_sweden_router(svc: Any, require_admin: Callable[..., None]) -> APIRout
                 month=month,
                 day=day,
             )
-            _, b2 = sw.check_here_budget()
+            _, b2 = sw.check_here_budget(svc.providers["here_fuel"].monthly_limit)
             return {
                 "ok": False,
                 "scope": scope_key,
@@ -239,7 +239,7 @@ def build_sweden_router(svc: Any, require_admin: Callable[..., None]) -> APIRout
             month=month,
             day=day,
         )
-        _, b2 = sw.check_here_budget()
+        _, b2 = sw.check_here_budget(svc.providers["here_fuel"].monthly_limit)
         return {
             "ok": True,
             "cached": False,
@@ -253,12 +253,14 @@ def build_sweden_router(svc: Any, require_admin: Callable[..., None]) -> APIRout
 
     # ---- Data Sources & API Budget Settings ----
     @router.get("/api/data-sources/settings", tags=["settings"])
-    async def get_data_source_settings():
+    def get_data_source_settings():
         src_cfg = sw.get_source_settings()
         usage = svc.db.get_usage_summary()
-        allowed_h, here_budget = sw.check_here_budget()
+        allowed_h, here_budget = sw.check_here_budget(svc.providers["here_fuel"].monthly_limit)
         google_today = sw.get_provider_today_calls("google_places")
         google_month = svc.db.get_monthly_calls("google_places")
+        google_cap, google_daily = svc.effective_provider_budget(svc.providers["google_places"])
+        tomtom_cap, _ = svc.effective_provider_budget(svc.providers["tomtom_places"])
         tomtom_month = svc.db.get_monthly_calls("tomtom_places")
         meta = sw.get_meta_summary()
 
@@ -274,7 +276,7 @@ def build_sweden_router(svc: Any, require_admin: Callable[..., None]) -> APIRout
                 "monthly_limit": here_budget["monthly_limit"],
                 "remaining_month": here_budget["monthly_remaining"],
                 "estimated_cost_usd": None,
-                "cost_note": "Verify plan in HERE Portal (billed from req #1 on standard Base Plan unless granted).",
+                "cost_note": "Check your HERE billing plan. Local quotas do not guarantee free usage.",
                 "last_success_at": (usage.get("here_fuel") or {}).get("last_success_at"),
                 "status": "ok" if (allowed_h and not (usage.get("here_fuel") or {}).get("last_error")) else ("quota_capped" if not allowed_h else "error"),
             },
@@ -284,14 +286,14 @@ def build_sweden_router(svc: Any, require_admin: Callable[..., None]) -> APIRout
                 "kind": "Live pump prices (local only, 20/call)",
                 "configured": svc.providers["google_places"].is_configured(),
                 "today_calls": google_today,
-                "daily_limit": int(src_cfg["google_daily_limit"]),
+                "daily_limit": google_daily,
                 "month_calls": google_month,
-                "monthly_limit": int(src_cfg["google_monthly_limit"]),
-                "remaining_month": max(0, int(src_cfg["google_monthly_limit"]) - google_month),
+                "monthly_limit": google_cap,
+                "remaining_month": max(0, google_cap - google_month),
                 "estimated_cost_usd": None,
                 "cost_note": "Check your billing plan and project usage. Calls shown here are local to TankKoll.",
                 "last_success_at": (usage.get("google_places") or {}).get("last_success_at"),
-                "status": "ok" if google_month < int(src_cfg["google_monthly_limit"]) else "quota_capped",
+                "status": "ok" if google_month < google_cap and google_today < google_daily else "quota_capped",
             },
             {
                 "id": "osm_overpass",
@@ -346,10 +348,10 @@ def build_sweden_router(svc: Any, require_admin: Callable[..., None]) -> APIRout
                 "today_calls": (usage.get("tomtom_places") or {}).get("today_calls", 0),
                 "daily_limit": None,
                 "month_calls": tomtom_month,
-                "monthly_limit": int(src_cfg["tomtom_monthly_limit"]),
-                "remaining_month": max(0, int(src_cfg["tomtom_monthly_limit"]) - tomtom_month),
-                "estimated_cost_usd": 0.0,
-                "cost_note": "Free tier: 2,500 req/day. Fuel Prices API disabled (HTTP 403).",
+                "monthly_limit": tomtom_cap,
+                "remaining_month": max(0, tomtom_cap - tomtom_month),
+                "estimated_cost_usd": None,
+                "cost_note": "Check your TomTom billing plan. This integration uses station search only.",
                 "last_success_at": (usage.get("tomtom_places") or {}).get("last_success_at"),
                 "status": "ok",
             },

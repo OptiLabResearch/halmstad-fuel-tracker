@@ -12,6 +12,7 @@ Hybrid architecture:
 from __future__ import annotations
 
 import json
+from functools import lru_cache
 import logging
 import statistics
 import time
@@ -296,12 +297,17 @@ def resolve_station_price(
     }
 
 
+@lru_cache(maxsize=1)
+def _sweden_geography() -> SwedenGeoIndex:
+    return SwedenGeoIndex()
+
+
 class SwedenCoverageDB:
     """Nationwide Swedish station directory & price layer reusing the core Database lock."""
 
     def __init__(self, db: Any) -> None:
         self.db = db
-        self.geo = SwedenGeoIndex()
+        self.geo = _sweden_geography()
         self._init_schema_and_seed_boundaries()
 
     def _init_schema_and_seed_boundaries(self) -> None:
@@ -377,11 +383,13 @@ class SwedenCoverageDB:
             ).fetchone()
             return int(row["c"]) if row else 0
 
-    def check_here_budget(self) -> tuple[bool, dict[str, Any]]:
+    def check_here_budget(self, ceiling: int | None = None) -> tuple[bool, dict[str, Any]]:
         """Check both daily and monthly hard limits before any HERE API call."""
         cfg = self.get_source_settings()
         daily_lim = int(cfg["here_daily_limit"])
         monthly_lim = int(cfg["here_monthly_limit"])
+        if ceiling is not None:
+            monthly_lim = min(monthly_lim, ceiling)
         used_today = self.get_provider_today_calls("here_fuel")
         used_month = self.db.get_monthly_calls("here_fuel")
         allowed = used_today < daily_lim and used_month < monthly_lim

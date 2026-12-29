@@ -137,7 +137,7 @@ def normalize_fill_up(
         raise ValueError("Invalid filled_at timestamp. Use ISO format (YYYY-MM-DD or YYYY-MM-DDTHH:MM).")
     if not allow_future:
         sthlm_date = _to_stockholm_dt(dt).date()
-        if sthlm_date > stockholm_today(now) + timedelta(days=1):
+        if sthlm_date > stockholm_today(now):
             raise ValueError("Fill-up date cannot be in the future.")
 
     fuel_type = str(data.get("fuel_type") or "bensin_95").strip()
@@ -383,7 +383,7 @@ def compute_fuel_analytics(
                 if hi and entry_date > hi:
                     in_period = False
 
-        if entry_date and entry_date > today_sthlm + timedelta(days=1):
+        if entry_date and entry_date > today_sthlm:
             future_count += 1
 
         entry_dist: float | None = None

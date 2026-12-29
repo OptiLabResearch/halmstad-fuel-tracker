@@ -1259,3 +1259,45 @@ select:focus, input:focus, textarea:focus { border-color: var(--accent); outline
   outline: 2px solid var(--accent);
   outline-offset: 3px;
 }
+
+.mobile-map-toggle {
+  display: none;
+}
+
+@media (max-width: 600px) {
+  #ov-pane-local.active {
+    display: flex;
+    flex-direction: column;
+  }
+  #ovQuickBar {
+    order: 2;
+    margin-top: 12px;
+  }
+  #chainStrip {
+    order: 3;
+  }
+  .mobile-map-toggle {
+    display: inline-flex;
+    align-self: flex-start;
+    margin-bottom: 8px;
+  }
+  #localStationLayout #localMapCard {
+    display: none;
+  }
+  #localStationLayout.show-mobile-map #localMapCard {
+    display: flex;
+  }
+  #localStationLayout .station-cell {
+    gap: 5px;
+  }
+  #localStationLayout .station-table td {
+    white-space: normal;
+  }
+  #localStationLayout .station-table .num {
+    white-space: nowrap;
+  }
+  #localStationLayout .row-actions {
+    flex-direction: column;
+    gap: 0;
+  }
+}

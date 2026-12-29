@@ -53,27 +53,31 @@
   }
 
   async function loadSwedenDashboard() {
-    try {
-      const [ov, regs, munis] = await Promise.all([
-        api("/api/sweden/overview"),
-        api(`/api/sweden/regions?fuel=${seState.fuel}`),
-        api(`/api/sweden/municipalities?fuel=${seState.fuel}`),
-      ]);
-      seState.overview = ov;
-      seState.regions = regs.regions || [];
-      seState.municipalities = munis.municipalities || [];
-
-      renderNationalKpis(ov);
-      populateCountyFilter();
-      renderRegionalTable();
-      await renderSwedenMap();
+    const fuel = seState.fuel;
+    const [overview, regions, municipalities] = await Promise.allSettled([
+      api("/api/sweden/overview"),
+      api(`/api/sweden/regions?fuel=${fuel}`),
+      api(`/api/sweden/municipalities?fuel=${fuel}`),
+    ]);
+    if (fuel !== seState.fuel) return;
+    if (overview.status === "fulfilled") {
+      seState.overview = overview.value;
+      renderNationalKpis(overview.value);
       updateRefreshButton();
-      if (seState.selectedMuni || seState.selectedRegion) {
-        await loadSwedenStations();
-      }
-    } catch (err) {
-      document.getElementById("seCoverageMeta").textContent = "Sweden coverage unavailable. Switch tabs to retry.";
-      showToast(`Sweden data error: ${err.message}`);
+    }
+    seState.regions = regions.value?.regions || [];
+    seState.municipalities = municipalities.value?.municipalities || [];
+    populateCountyFilter();
+    renderRegionalTable();
+    if ([overview, regions, municipalities].some((response) => response.status === "rejected")) {
+      const status = document.getElementById("seCoverageMeta");
+      status.textContent = "Some Sweden data is unavailable. Switch tabs to retry.";
+    }
+    if (typeof L !== "undefined" && regions.status === "fulfilled") {
+      await renderSwedenMap().catch(() => showToast("Sweden map is temporarily unavailable."));
+    }
+    if (seState.selectedMuni || seState.selectedRegion) {
+      await loadSwedenStations();
     }
   }
 

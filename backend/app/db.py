@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import Any, Callable, Iterator
 
 from .models import utcnow_iso
+from .fuel_log import parse_fill_dt, STOCKHOLM_TZ
 
 SCHEMA = """
 PRAGMA journal_mode=WAL;
@@ -361,6 +362,7 @@ class Database:
             # Safe additive migrations for existing production DBs
             self._ensure_column(conn, "provider_state", "last_local_success_at", "TEXT")
             self._ensure_column(conn, "alert_events", "delivery_status", "TEXT NOT NULL DEFAULT 'skipped'")
+            self._ensure_column(conn, "alert_events", "delivery_channels", "TEXT NOT NULL DEFAULT '{}'")
             self._ensure_column(conn, "alert_events", "delivery_attempts", "INTEGER NOT NULL DEFAULT 0")
             self._ensure_column(conn, "alert_events", "last_delivery_error", "TEXT")
             self._ensure_column(conn, "alert_events", "delivered_at", "TEXT")
@@ -968,22 +970,30 @@ class Database:
             ).fetchall()
             return [dict(r) for r in rows]
 
-    def update_alert_delivery(
-        self, event_id: int, status: str, error: str | None = None
-    ) -> None:
-        now = utcnow_iso()
+    def record_alert_channel(
+        self, event_id: int, channel: str, ok: bool, error: str | None,
+        targets: tuple[str, ...],
+    ) -> str:
         with self._conn() as conn:
+            row = conn.execute("SELECT delivery_channels FROM alert_events WHERE id = ?", (event_id,)).fetchone()
+            if row is None:
+                return "skipped"
+            states = json.loads(row["delivery_channels"])
+            attempts = states.get(channel, {}).get("attempts", 0) + 1
+            states[channel] = {"sent": ok, "attempts": attempts, "error": None if ok else error or "delivery_failed"}
+            active = [states.get(target, {}) for target in targets]
+            complete = all(target.get("sent") for target in active)
+            status = "sent" if complete else "failed"
+            retry_counts = [target.get("attempts", 0) for target in active if not target.get("sent")]
+            count = min(retry_counts) if retry_counts else max(target["attempts"] for target in active)
+            errors = "; ".join(f"{key}:{state['error']}" for key, state in states.items() if state.get("error"))
             conn.execute(
-                """
-                UPDATE alert_events
-                SET delivery_status = ?,
-                    delivery_attempts = delivery_attempts + 1,
-                    last_delivery_error = ?,
-                    delivered_at = CASE WHEN ? = 'sent' THEN ? ELSE delivered_at END
-                WHERE id = ?
-                """,
-                (status, error, status, now, event_id),
+                """UPDATE alert_events SET delivery_channels = ?, delivery_status = ?,
+                   delivery_attempts = ?, last_delivery_error = ?, delivered_at = ?
+                   WHERE id = ?""",
+                (json.dumps(states), status, count, errors or None, utcnow_iso() if complete else None, event_id),
             )
+            return status
 
     def list_alert_events(self, limit: int = 20) -> list[dict[str, Any]]:
         with self._conn() as conn:
@@ -1112,35 +1122,27 @@ class Database:
         litres: float,
         total_paid_sek: float,
         exclude_id: int | None = None,
+        *,
+        vehicle_id: int | None = None,
+        is_sample: bool = False,
     ) -> bool:
-        day = filled_at[:10]
+        timestamp = parse_fill_dt(filled_at)
+        if timestamp is None:
+            return False
+        day = timestamp.astimezone(STOCKHOLM_TZ).date()
         with self._conn() as conn:
-            if exclude_id is not None:
-                row = conn.execute(
-                    """
-                    SELECT id FROM fill_ups
-                    WHERE id != ?
-                      AND substr(filled_at, 1, 10) = ?
-                      AND lower(station_name) = lower(?)
-                      AND abs(litres - ?) < 0.02
-                      AND abs(total_paid_sek - ?) < 0.05
-                    LIMIT 1
-                    """,
-                    (exclude_id, day, station_name, litres, total_paid_sek),
-                ).fetchone()
-            else:
-                row = conn.execute(
-                    """
-                    SELECT id FROM fill_ups
-                    WHERE substr(filled_at, 1, 10) = ?
-                      AND lower(station_name) = lower(?)
-                      AND abs(litres - ?) < 0.02
-                      AND abs(total_paid_sek - ?) < 0.05
-                    LIMIT 1
-                    """,
-                    (day, station_name, litres, total_paid_sek),
-                ).fetchone()
-            return row is not None
+            rows = conn.execute(
+                """SELECT filled_at FROM fill_ups
+                WHERE vehicle_id IS ? AND is_sample = ? AND (? IS NULL OR id != ?)
+                  AND lower(station_name) = lower(?)
+                  AND abs(litres - ?) < 0.02 AND abs(total_paid_sek - ?) < 0.05""",
+                (vehicle_id, int(is_sample), exclude_id, exclude_id, station_name, litres, total_paid_sek),
+            )
+            for row in rows:
+                existing = parse_fill_dt(row["filled_at"])
+                if existing and existing.astimezone(STOCKHOLM_TZ).date() == day:
+                    return True
+            return False
 
     def create_fill_up(self, data: dict[str, Any]) -> dict[str, Any]:
         now = utcnow_iso()

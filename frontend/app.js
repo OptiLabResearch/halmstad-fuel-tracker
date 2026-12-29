@@ -115,6 +115,24 @@ function showToast(msg, ms = 3200) {
   showToast._t = setTimeout(() => el.classList.add("hidden"), ms);
 }
 
+let chartLibraries;
+function ensureCharts() {
+  chartLibraries ??= (async () => {
+    for (const resource of document.querySelectorAll(".chart-library")) {
+      await new Promise((resolve, reject) => {
+        const script = document.createElement("script");
+        script.src = resource.dataset.src;
+        script.integrity = resource.dataset.integrity;
+        script.crossOrigin = "anonymous";
+        script.onload = resolve;
+        script.onerror = reject;
+        document.head.append(script);
+      });
+    }
+  })().catch(() => {});
+  return chartLibraries.then(() => typeof Chart !== "undefined");
+}
+
 async function api(path, opts = {}) {
   const res = await fetch(`.${path}`, {
     headers: { "Content-Type": "application/json" },
@@ -352,12 +370,12 @@ async function loadDashboard() {
 
   document.getElementById("kpiB95Price").textContent = b95.cheapest ? fmtSEK(b95.cheapest.effective_price_sek ?? b95.cheapest.price_sek) : "—";
   document.getElementById("kpiB95Meta").innerHTML = b95.cheapest
-    ? `${esc(b95.cheapest.name)} · ${fmtKm(b95.cheapest.distance_km)}${b95.cheapest.discount_per_litre_sek > 0 ? ` · <span class="cb-note">-${b95.cheapest.discount_per_litre_sek.toFixed(2)} off</span>` : ""}`
+    ? `${esc(b95.cheapest.name)} · ${fmtKm(b95.cheapest.distance_km)} · ${fmtAge(b95.cheapest.age_hours)}${b95.cheapest.discount_per_litre_sek > 0 ? ` · <span class="cb-note">-${b95.cheapest.discount_per_litre_sek.toFixed(2)} off</span>` : ""}`
     : "No prices yet";
 
   document.getElementById("kpiDieselPrice").textContent = dsl.cheapest ? fmtSEK(dsl.cheapest.effective_price_sek ?? dsl.cheapest.price_sek) : "—";
   document.getElementById("kpiDieselMeta").innerHTML = dsl.cheapest
-    ? `${esc(dsl.cheapest.name)} · ${fmtKm(dsl.cheapest.distance_km)}${dsl.cheapest.discount_per_litre_sek > 0 ? ` · <span class="cb-note">-${dsl.cheapest.discount_per_litre_sek.toFixed(2)} off</span>` : ""}`
+    ? `${esc(dsl.cheapest.name)} · ${fmtKm(dsl.cheapest.distance_km)} · ${fmtAge(dsl.cheapest.age_hours)}${dsl.cheapest.discount_per_litre_sek > 0 ? ` · <span class="cb-note">-${dsl.cheapest.discount_per_litre_sek.toFixed(2)} off</span>` : ""}`
     : "No prices yet";
 
   document.getElementById("kpiUpdated").textContent = d.last_updated ? fmtDateTime(d.last_updated) : "—";
@@ -556,7 +574,7 @@ async function loadStations() {
           <td class="actions-col">
             <span class="row-actions">
               <button class="fav-btn ${s.is_favourite ? "active" : ""}" data-fav="${esc(s.id)}" title="Favourite">${s.is_favourite ? "★" : "☆"}</button>
-              <a class="route-link" target="_blank" rel="noopener noreferrer" href="${esc(safeUrl(s.nav_links.google))}" title="Route in Google Maps" onclick="event.stopPropagation()">↗</a>
+              <a class="route-link" target="_blank" rel="noopener noreferrer" href="${esc(safeUrl(s.nav_links.google))}" title="Route in Google Maps">↗</a>
             </span>
           </td>
         </tr>
@@ -566,7 +584,7 @@ async function loadStations() {
 
   tbody.querySelectorAll("tr[data-id]").forEach((tr) => {
     tr.addEventListener("click", (e) => {
-      if (e.target.closest("[data-fav]")) return;
+      if (e.target.closest("[data-fav], .route-link")) return;
       openDrawer(tr.dataset.id);
     });
   });
@@ -687,7 +705,7 @@ async function openDrawer(stationId) {
     });
 
     const histKey = Object.keys(s.history || {})[0];
-    if (histKey && s.history[histKey].length > 0) {
+    if (histKey && s.history[histKey].length > 0 && await ensureCharts()) {
       document.getElementById("drawerHistoryWrap").classList.remove("hidden");
       const pts = s.history[histKey];
       if (state.drawerChart) state.drawerChart.destroy();
@@ -884,6 +902,7 @@ function _renderEventDetail(ev) {
 }
 
 function _renderHistoryCharts() {
+  if (typeof Chart === "undefined") return;
   const d = state.historyData;
   if (!d) return;
   const muted = _cssVar("--text-muted", "#64748b");
@@ -1129,6 +1148,7 @@ function _renderEventChips(visibleEvents) {
 }
 
 function _renderTimingAndSeasonality(d) {
+  if (typeof Chart === "undefined") return;
   const muted = _cssVar("--text-muted", "#64748b");
   const border = _cssVar("--border", "#e4eae6");
   const srcKey = document.getElementById("weekdaySource").value;
@@ -1289,8 +1309,12 @@ async function loadHistory() {
   }
 
   document.getElementById("historyAttribution").textContent = d.sources.attribution || "";
-  _renderHistoryCharts();
-  _renderTimingAndSeasonality(d);
+  if (await ensureCharts()) {
+    _renderHistoryCharts();
+    _renderTimingAndSeasonality(d);
+  } else {
+    showToast("Charts unavailable. Period figures are still available below.");
+  }
   _renderPeriodTable(d);
 }
 
@@ -1518,6 +1542,17 @@ async function loadAlerts() {
 
 /* Events */
 function bindEvents() {
+  const localMapToggle = document.getElementById("localMapToggle");
+  localMapToggle?.addEventListener("click", () => {
+    if (typeof L === "undefined") {
+      showToast("Map is temporarily unavailable");
+      return;
+    }
+    const expanded = document.getElementById("localStationLayout").classList.toggle("show-mobile-map");
+    localMapToggle.setAttribute("aria-expanded", String(expanded));
+    localMapToggle.textContent = expanded ? "Hide map" : "Show map";
+    if (expanded) state.map?.invalidateSize();
+  });
   document.querySelectorAll("#fuelPills .pill").forEach((b) => {
     b.addEventListener("click", () => {
       document.querySelectorAll("#fuelPills .pill").forEach((x) => x.classList.remove("active"));
@@ -2478,52 +2513,55 @@ async function loadFuelLog() {
     anom.classList.add("hidden");
   }
 
-  // Monthly spend + distance chart
-  if (state.logSpendChart) state.logSpendChart.destroy();
-  state.logSpendChart = new Chart(document.getElementById("logSpendChart"), {
-    type: "bar",
-    data: {
-      labels: d.monthly_series.map((m) => m.month),
-      datasets: [
-        { label: "Spend (SEK)", data: d.monthly_series.map((m) => m.spend_sek), backgroundColor: "#059669", yAxisID: "y" },
-        { label: "Distance (km)", data: d.monthly_series.map((m) => m.distance_km), type: "line", borderColor: "#0284c7", tension: 0.25, yAxisID: "y1" },
-      ],
-    },
-    options: {
-      responsive: true,
-      maintainAspectRatio: false,
-      scales: {
-        y: { beginAtZero: true, title: { display: true, text: "SEK" } },
-        y1: { beginAtZero: true, position: "right", grid: { drawOnChartArea: false }, title: { display: true, text: "km" } },
+  if (await ensureCharts()) {
+    // Monthly spend + distance chart
+    if (state.logSpendChart) state.logSpendChart.destroy();
+    state.logSpendChart = new Chart(document.getElementById("logSpendChart"), {
+      type: "bar",
+      data: {
+        labels: d.monthly_series.map((m) => m.month),
+        datasets: [
+          { label: "Spend (SEK)", data: d.monthly_series.map((m) => m.spend_sek), backgroundColor: "#059669", yAxisID: "y" },
+          { label: "Distance (km)", data: d.monthly_series.map((m) => m.distance_km), type: "line", borderColor: "#0284c7", tension: 0.25, yAxisID: "y1" },
+        ],
       },
-    },
-  });
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        scales: {
+          y: { beginAtZero: true, title: { display: true, text: "SEK" } },
+          y1: { beginAtZero: true, position: "right", grid: { drawOnChartArea: false }, title: { display: true, text: "km" } },
+        },
+      },
+    });
 
-  // Consumption trend chart (L/10km)
-  if (state.logConsChart) state.logConsChart.destroy();
-  state.logConsChart = new Chart(document.getElementById("logConsChart"), {
-    type: "line",
-    data: {
-      labels: d.consumption_series.map((c) => c.date),
-      datasets: [{ label: "L/10km", data: d.consumption_series.map((c) => c.l_per_10km), borderColor: "#059669", backgroundColor: "rgba(5,150,105,0.12)", fill: true, tension: 0.25 }],
-    },
-    options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } } },
-  });
+    // Consumption trend chart (L/10km)
+    if (state.logConsChart) state.logConsChart.destroy();
+    state.logConsChart = new Chart(document.getElementById("logConsChart"), {
+      type: "line",
+      data: {
+        labels: d.consumption_series.map((c) => c.date),
+        datasets: [{ label: "L/10km", data: d.consumption_series.map((c) => c.l_per_10km), borderColor: "#059669", backgroundColor: "rgba(5,150,105,0.12)", fill: true, tension: 0.25 }],
+      },
+      options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } } },
+    });
 
-  // Your Price vs. Halmstad Benchmark chart
-  if (state.logPriceCmpChart) state.logPriceCmpChart.destroy();
-  const cmpPts = d.price_comparison_series || [];
-  state.logPriceCmpChart = new Chart(document.getElementById("logPriceCmpChart"), {
-    type: "line",
-    data: {
-      labels: cmpPts.map((p) => p.date),
-      datasets: [
-        { label: "Your paid (kr/l)", data: cmpPts.map((p) => p.actual_sek), borderColor: "#059669", tension: 0.2 },
-        { label: "Local avg (kr/l)", data: cmpPts.map((p) => p.local_avg_sek), borderColor: "#f59e0b", borderDash: [4, 4], spanGaps: true, tension: 0.2 },
-      ],
-    },
-    options: { responsive: true, maintainAspectRatio: false },
-  });
+    // Your Price vs. Halmstad Benchmark chart
+    if (state.logPriceCmpChart) state.logPriceCmpChart.destroy();
+    const cmpPts = d.price_comparison_series || [];
+    state.logPriceCmpChart = new Chart(document.getElementById("logPriceCmpChart"), {
+      type: "line",
+      data: {
+        labels: cmpPts.map((p) => p.date),
+        datasets: [
+          { label: "Your paid (kr/l)", data: cmpPts.map((p) => p.actual_sek), borderColor: "#059669", tension: 0.2 },
+          { label: "Local avg (kr/l)", data: cmpPts.map((p) => p.local_avg_sek), borderColor: "#f59e0b", borderDash: [4, 4], spanGaps: true, tension: 0.2 },
+        ],
+      },
+      options: { responsive: true, maintainAspectRatio: false },
+    });
+
+  }
 
   // Brand breakdown
   document.getElementById("logBrandGrid").innerHTML = (d.by_brand || [])

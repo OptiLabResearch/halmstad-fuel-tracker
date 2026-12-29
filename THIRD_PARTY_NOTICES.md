@@ -9,6 +9,8 @@ TankKoll's source code is licensed under the [MIT License](LICENSE). Third-party
 | `backend/data/vehicles_catalog.csv.gz` | [cardata.wiki](https://cardata.wiki) | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) | Validated, cleaned subset (26,335 variants, 44 makes). Redistribution permitted with attribution. Attribution is displayed in the **My Vehicle** tab and recorded in `vehicles_catalog_meta.json`. |
 | `backend/data/discounts.json` | Public Swedish fuel chain membership/campaign pages (links inside file) | Factual data | Original structured summary with official `source_url` links. Verify current rates with each chain. |
 | `backend/data/market_events.json` | Curated historical summaries of oil, FX & Swedish fuel-tax policy events | Original text (MIT) | Concise original summaries linking to primary public sources. |
+| `backend/data/swedish_regions.geojson`, `backend/data/swedish_municipalities.geojson` | SCB / Lantmäteriet via [okfse/sweden-geojson](https://github.com/okfse/sweden-geojson) | See upstream terms | Source attribution shown in the Sweden view. |
+| `backend/data/insurance_benchmarks.json` | Insurers and comparison services identified in the dataset | Published factual benchmarks | Reference averages only. They are unsuitable as personalized quotes. |
 
 ## Runtime-Fetched Free Data (Not Bundled in Repository)
 
@@ -49,4 +51,3 @@ TankKoll does **not** redistribute any data from these services. Users supply th
 - **Leaflet 1.9.4** — BSD-2-Clause
 - **Chart.js 4.4.4** — MIT
 - **chartjs-plugin-annotation 3.1.0** — MIT
-- **Inter** font (Google Fonts) — SIL Open Font License 1.1

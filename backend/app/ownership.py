@@ -268,7 +268,7 @@ def resolve_date_range(
         y = t.year - 1
         return date(y, 1, 1), date(y, 12, 31), f"Previous year ({y})"
     if rk == "rolling_12m":
-        start = add_months(t.replace(day=1), -11)
+        start = add_months(t, -12) + timedelta(days=1)
         return start, t, "Rolling 12 months"
     if rk == "all_time":
         return None, t, "All time"
@@ -306,7 +306,17 @@ def normalize_expense(data: dict[str, Any], valid_categories: set[str] | None = 
     amount = float(dec_amt.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP))
     fx_val = data.get("fx_rate_to_sek")
     fx = float(fx_val) if fx_val else APPROX_FX_TO_SEK[currency]
-    amount_sek = float((dec_amt * to_dec(fx)).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP))
+    settled = data.get("amount_sek")
+    if settled in (None, ""):
+        sek = dec_amt * to_dec(fx)
+    else:
+        try:
+            sek = Decimal(str(settled).replace(",", "."))
+        except InvalidOperation as exc:
+            raise ValueError("Settled SEK amount must be a number.") from exc
+    if not sek.is_finite() or not 0 <= sek <= 500_000_000:
+        raise ValueError("Settled SEK amount must be between 0 and 500,000,000.")
+    amount_sek = float(sek.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP))
 
     category = str(data.get("category") or "other").strip().lower()[:60]
     if valid_categories is not None and category not in valid_categories:
@@ -689,7 +699,7 @@ def compute_ownership_overview(
     )
     recurring_cats = {r.get("category") for r in scoped_recurring}
     # For categories without recurring rules, project trailing 12m actual spend (honest estimate)
-    rolling_lo = add_months(t.replace(day=1), -11)
+    rolling_lo = add_months(t, -12) + timedelta(days=1)
     non_rec_trailing = Decimal("0")
     trailing_has_days = set()
     for e in veh_expenses:

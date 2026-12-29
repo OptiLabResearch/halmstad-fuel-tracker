@@ -38,6 +38,11 @@
 - [x] Require configured owner authentication on private reads and writes.
 - [x] Correct cross-vehicle calculations, depreciation, and complete ledger totals.
 - [x] Enforce persisted provider budgets and check storage readiness.
-- [ ] Verify rights and retention requirements for legacy provider records before redistribution.
-- [ ] Exercise a full restore on a separate host and verify off-host backup coverage.
-- [ ] Follow up on CSV round-trips, independent alert delivery retries, dependency advisory scanning, mobile layout and load testing.
+- [x] Add versioned spreadsheet-safe CSV, import previews, and settled SEK amounts.
+- [x] Retry failed alert channels independently and preserve successful acknowledgments.
+- [x] Add locked dependencies, advisory and browser CI checks, pre-parse request limits, and a read-only runtime.
+- [x] Improve mobile price access, partial Sweden failures, source freshness and budget display.
+- [x] Verify an isolated restore from a deployment snapshot and a full ZIP with integrity checks.
+- [x] Exercise a 5,001-expense fixture and mixed reads at the deployment's 256 MiB / 0.5 CPU limit.
+- [ ] Verify an off-host backup schedule and rehearse a restore on a separate host.
+- [ ] Data rights and legacy provider retention review deferred at the owner's request.

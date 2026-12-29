@@ -6,6 +6,9 @@ services:
       context: .
       dockerfile: Dockerfile
     restart: unless-stopped
+    read_only: true
+    tmpfs:
+      - /tmp:mode=1777,size=96m
     ports:
       - "${FUEL_BIND_ADDR:-127.0.0.1}:${FUEL_PORT:-8792}:8792"
     env_file:
