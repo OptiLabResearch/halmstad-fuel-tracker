@@ -203,6 +203,8 @@ def normalize_fill_up(
     station_name = str(data.get("station_name") or "").strip()[:120]
     brand = str(data.get("brand") or "").strip()[:60]
     notes = str(data.get("notes") or "").strip()[:500]
+    vid_raw = data.get("vehicle_id")
+    vehicle_id = int(vid_raw) if vid_raw not in (None, "") else None
 
     return {
         "filled_at": filled_at_raw,
@@ -219,6 +221,7 @@ def normalize_fill_up(
         "is_full_tank": is_full,
         "missed_previous": missed,
         "notes": notes,
+        "vehicle_id": vehicle_id,
     }
 
 

@@ -29,8 +29,21 @@ Tailscale Serve (/fuel/) -> FastAPI (8792) -> SQLite WAL (data/fuel_tracker.db)
 - `benchmark_history` & `benchmark_sync_state` — strictly separated national benchmarks (`eu_wob_d1` CC BY 4.0 weekly consumer avg + tax wedge; `okq8_b2b` daily B2B list prices)
 - `macro_history` — daily Brent crude (USD/bbl) & USD/SEK FX context for event/anomaly tooltips
 - `vehicle_catalog` — offline CC BY 4.0 vehicle specification catalog (`cardata.wiki`, 44 Swedish/EU makes, 26,335 validated variants bundled in `backend/data/vehicles_catalog.csv.gz`)
-- `user_vehicles` — saved personal vehicle profiles, manual overrides, and active driving settings (strictly decoupled from `vehicle_catalog` reloads)
+- `user_vehicles` — saved personal vehicle profiles, manual overrides, ownership valuation (`ownership_type`, `purchase_date`, `purchase_price_sek`, `estimated_value_sek`, `current_odometer_km`), and active driving settings (strictly decoupled from `vehicle_catalog` reloads)
+- `expense_categories` — built-in 15 Swedish vehicle cost categories (`fixed`, `variable`, `financing`) + custom user categories
+- `expenses` — single source of truth for all ownership expenses with unique `(source_type, source_id)` and `(recurring_rule_id, recurring_period_key)` constraints to guarantee zero double-counting across Fuel Log, Maintenance, Insurance, and Recurring rules
+- `recurring_expense_rules` & `expense_budgets` — scheduled recurring expenses and monthly/annual spending budgets
+- `maintenance_records` & `maintenance_tasks` — workshop/DIY/parts/tyre/inspection records (synced to `expenses`) and date/mileage interval definitions
+- `insurance_policies` — active and historical insurance policies (auto-creates renewal reminders)
+- `reminders` — centralized vehicle reminders (insurance renewal, tax, inspection, maintenance, tyre changes, budget alerts, custom)
 - `app_settings` — origin, tank size (`60 L`), consumption, webhook URL, `discount_profile`
+
+## Ownership Costs & Receipt Storage (`ownership.py`, `ownership_db.py`, `ownership_api.py`)
+- Monetary aggregations use `Decimal` rounding (`ROUND_HALF_UP`).
+- Economic ownership cost separates **actual cash expenses**, **fixed vs. variable costs**, **financing & leasing**, and **depreciation** (never combining purchase price, loan principal, and depreciation; leased vehicles report `0` depreciation).
+- Receipt attachments (JPEG/PNG/WebP/PDF, verified by magic bytes, max 8 MB) live in `/app/data/receipts/` under UUID filenames and are served with `Content-Disposition: attachment` and `X-Content-Type-Options: nosniff`.
+- `/api/backup/full.zip` exports both a consistent SQLite online backup and `/app/data/receipts/`.
+- `backend/data/insurance_benchmarks.json` stores sourced, publicly published Swedish insurance averages (Compricer, Hedvig, Zmarta) with zero invented pricing coefficients.
 
 ## Core Engines
 1. **Station Matching (`matcher.py`):** Exact provider ID match first, then brand + proximity (`<= 180 m`) / address match. Active DB cropped to `<= 25 km` from Halmstad center.

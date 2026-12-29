@@ -24,6 +24,7 @@ from .db import Database
 from .fuel_log import normalize_fill_up
 from .models import FUEL_TYPES
 from .net import OutboundPolicyError
+from .ownership_api import build_ownership_router
 from .receipt_ocr import OcrError, check_ocr_rate_limit, get_ocr_status, scan_fuel_images
 from .service import FuelTrackerService
 from .vehicles import compute_detour_check
@@ -169,6 +170,14 @@ class UserVehicleIn(BaseModel):
     annual_distance_km: Optional[float] = Field(15000.0, ge=0, le=200000)
     current_fuel_level_pct: Optional[float] = Field(25.0, ge=0, le=99)
     desired_fill_l: Optional[float] = Field(None, ge=1, le=200)
+    current_odometer_km: Optional[float] = Field(None, ge=0, le=2_000_000)
+    purchase_date: Optional[str] = Field(None, max_length=20)
+    purchase_price_sek: Optional[float] = Field(None, ge=0, le=20_000_000)
+    estimated_value_sek: Optional[float] = Field(None, ge=0, le=20_000_000)
+    ownership_type: Optional[str] = Field("owned", pattern="^(owned|leased|company)$")
+    monthly_lease_sek: Optional[float] = Field(None, ge=0, le=100_000)
+    reg_number: Optional[str] = Field("", max_length=16)
+    engine_label: Optional[str] = Field("", max_length=80)
     notes: Optional[str] = Field("", max_length=500)
     sync_app_defaults: bool = True
 
@@ -191,6 +200,14 @@ class UserVehiclePatch(BaseModel):
     annual_distance_km: Optional[float] = Field(None, ge=0, le=200000)
     current_fuel_level_pct: Optional[float] = Field(None, ge=0, le=99)
     desired_fill_l: Optional[float] = Field(None, ge=1, le=200)
+    current_odometer_km: Optional[float] = Field(None, ge=0, le=2_000_000)
+    purchase_date: Optional[str] = Field(None, max_length=20)
+    purchase_price_sek: Optional[float] = Field(None, ge=0, le=20_000_000)
+    estimated_value_sek: Optional[float] = Field(None, ge=0, le=20_000_000)
+    ownership_type: Optional[str] = Field(None, pattern="^(owned|leased|company)$")
+    monthly_lease_sek: Optional[float] = Field(None, ge=0, le=100_000)
+    reg_number: Optional[str] = Field(None, max_length=16)
+    engine_label: Optional[str] = Field(None, max_length=80)
     notes: Optional[str] = Field(None, max_length=500)
     reset_to_catalog: bool = False
     sync_app_defaults: bool = True
@@ -211,6 +228,7 @@ class FillUpIn(BaseModel):
     is_full_tank: bool = True
     missed_previous: bool = False
     notes: str = Field("", max_length=500)
+    vehicle_id: Optional[int] = None
 
 
 class FillUpPatch(BaseModel):
@@ -228,6 +246,7 @@ class FillUpPatch(BaseModel):
     is_full_tank: Optional[bool] = None
     missed_previous: Optional[bool] = None
     notes: Optional[str] = Field(None, max_length=500)
+    vehicle_id: Optional[int] = None
 
 
 def parse_receipt_payload(txt: str) -> dict:
@@ -694,15 +713,21 @@ def create_app(
         period: str = Query("all", pattern="^(all|month|year|custom)$"),
         start_date: Optional[str] = Query(None),
         end_date: Optional[str] = Query(None),
+        vehicle_id: Optional[int] = Query(None),
     ):
         try:
-            return svc.get_fuel_log_analytics(period=period, start_date=start_date, end_date=end_date)
+            return svc.get_fuel_log_analytics(period=period, start_date=start_date, end_date=end_date, vehicle_id=vehicle_id)
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc))
 
     @application.post("/api/fuel-log", tags=["fuel-log"], dependencies=[Depends(require_admin)])
     async def create_fuel_log(payload: FillUpIn):
         raw = payload.model_dump()
+        if raw.get("vehicle_id") is None:
+            vehicles = svc.db.list_user_vehicles()
+            active = next((v for v in vehicles if v["is_active"]), vehicles[0] if vehicles else None)
+            if active:
+                raw["vehicle_id"] = active["id"]
         if raw.get("station_id"):
             st = svc.db.get_station(raw["station_id"])
             if st:
@@ -719,7 +744,9 @@ def create_app(
             raise HTTPException(status_code=409, detail="Duplicate entry detected for same date, station, litres and total.")
 
         normalized["is_sample"] = False
-        return svc.db.create_fill_up(normalized)
+        created = svc.db.create_fill_up(normalized)
+        svc.ownership_db.sync_fill_up_to_expense(created)
+        return created
 
     @application.patch("/api/fuel-log/{entry_id}", tags=["fuel-log"], dependencies=[Depends(require_admin)])
     async def update_fuel_log(entry_id: int, payload: FillUpPatch):
@@ -753,17 +780,20 @@ def create_app(
         updated = svc.db.update_fill_up(entry_id, normalized)
         if not updated:
             raise HTTPException(status_code=404, detail="Fill-up not found")
+        svc.ownership_db.sync_fill_up_to_expense(updated)
         return updated
 
     @application.delete("/api/fuel-log/samples", tags=["fuel-log"], dependencies=[Depends(require_admin)])
     async def clear_sample_fill_ups():
         deleted = svc.db.delete_sample_fill_ups()
+        svc.ownership_db.delete_sample_fuel_expenses()
         return {"deleted": deleted}
 
     @application.delete("/api/fuel-log/{entry_id}", tags=["fuel-log"], dependencies=[Depends(require_admin)])
     async def delete_fuel_log(entry_id: int):
         if not svc.db.delete_fill_up(entry_id):
             raise HTTPException(status_code=404, detail="Fill-up not found")
+        svc.ownership_db.delete_fill_up_expense(entry_id)
         return {"deleted": entry_id}
 
     @application.get("/api/fuel-log/export.csv", tags=["fuel-log"])
@@ -850,7 +880,8 @@ def create_app(
                     errors.append({"row": idx, "error": "duplicate"})
                     continue
                 normalized["is_sample"] = False
-                svc.db.create_fill_up(normalized)
+                created = svc.db.create_fill_up(normalized)
+                svc.ownership_db.sync_fill_up_to_expense(created)
                 imported += 1
             except ValueError as exc:
                 skipped += 1
@@ -963,6 +994,8 @@ def create_app(
             cons_l_per_100km=cons_l_per_100km,
             extra_one_way_km=extra_one_way_km,
         )
+
+    application.include_router(build_ownership_router(svc, require_admin))
 
     if FRONTEND_DIR.exists():
         application.mount("/static", StaticFiles(directory=str(FRONTEND_DIR)), name="static")

@@ -40,8 +40,17 @@ Works **out of the box with zero API keys** using free, open datasets. Add optio
   - 2-of-3 pump solver (litres / price / total), partial-fill & missed-fill consumption tracking (`L/10km`, `kr/mil`), receipt paste parser, CSV import/export, and spend/price comparison charts.
 - **Discounts & Memberships**
   - Pre-seeded Swedish chain rules (`backend/data/discounts.json`) with `Europe/Stockholm` campaign validity, stacking control, annual cashback separation, and manual campaign editor.
-- **Alerts & Automation**
-  - Price threshold, 1-day drop, and multi-day drop alerts with **Telegram Bot** and generic **HTTPS webhook** (ntfy / Discord / JSON) delivery.
+- **Alerts & Reminders**
+  - Fuel price threshold, 1-day drop, and multi-day drop alerts with **Telegram Bot** and generic **HTTPS webhook** (ntfy / Discord / JSON) delivery.
+  - Centralized vehicle reminders for insurance renewals, vehicle tax, mandatory inspections (`besiktning`), scheduled/mileage-based maintenance, seasonal tyre changes, budget thresholds, and custom tasks.
+- **Ownership Costs & Vehicle Management**
+  - **Navigation:** Responsive persistent collapsible sidebar (desktop/tablet) and accessible fullscreen overlay menu (mobile, no bottom nav).
+  - **Unified Expenses (`expenses` table):** 15 built-in categories + custom categories, recurring rules with duplicate prevention, CSV import/export, local Swedish receipt text parser (user confirmation always required), and safe local receipt attachment storage (`/app/data/receipts/`).
+  - **Single Source of Truth:** Fuel Log entries and Service & Maintenance records sync automatically into Expenses via unique source constraints (`source_type`, `source_id`) so expenses are never counted twice.
+  - **TCO Dashboard:** Separates actual cash expenses, fixed vs. variable costs, financing/leasing, depreciation (owned vs. leased, loan principal excluded), YoY comparison, budget vs. actual, and cost per km / Swedish **mil** (explicitly labeled as actual odometer vs. estimated annual mileage).
+  - **Service & Maintenance:** Workshop, DIY, spare parts, oil/filter, tyre changes, inspections, and date/mileage interval tracking.
+  - **Insurance & Benchmarks:** Policy history, cost per km/mil, renewal reminders, free external comparison links (Compricer, Zmarta, Insplanet, Konsumenternas), and a sourced local Swedish insurance benchmark table (no invented pricing coefficients, averages are not quotes).
+  - *Note on local OCR:* Heavy server-side OCR engines (e.g. Tesseract/PaddleOCR) are intentionally omitted to stay comfortably within the 256 MB Docker memory budget; use the free local receipt text parser or the optional Vision OCR integration.
 - **REST API, CLI & MCP Server**
   - Auto-generated OpenAPI docs at `/api/docs`.
   - CLI (`python -m app.cli --help`) and 10-tool stdio MCP server (`backend/mcp_server.py`).

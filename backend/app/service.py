@@ -28,6 +28,7 @@ from .history_analytics import (
 from .matcher import haversine_km, make_station_slug, match_existing_station, normalize_brand
 from .models import FUEL_TYPES, PriceObservation, ProviderFetchResult, utcnow_iso
 from .net import OutboundPolicyError, read_limited_text, safe_error_label, url_host_label, validate_outbound_url
+from .ownership_db import OwnershipDB
 from .providers.base import FuelProvider
 from .providers.benchmark_history import sync_eu_wob_d1, sync_macro_context, sync_okq8_b2b
 from .providers.bensinstation_nu import BensinstationNuProvider
@@ -181,6 +182,7 @@ class FuelTrackerService:
 
         self._seed_discount_rules()
         self._ensure_vehicle_catalog_loaded()
+        self.ownership_db = OwnershipDB(self.db)
         if self.settings.seed_sample_data:
             self._seed_sample_fill_ups()
 
@@ -237,12 +239,20 @@ class FuelTrackerService:
             })
 
     def get_fuel_log_analytics(
-        self, period: str = "all", start_date: str | None = None, end_date: str | None = None
+        self,
+        period: str = "all",
+        start_date: str | None = None,
+        end_date: str | None = None,
+        vehicle_id: int | None = None,
     ) -> dict[str, Any]:
-        # Pass ALL entries so consumption intervals retain pre-period baselines (M03)
-        all_entries = self.db.list_fill_ups()
+        # Pass ALL entries (scoped to vehicle if requested) so consumption intervals retain pre-period baselines (M03)
+        all_entries = self.db.list_fill_ups(vehicle_id=vehicle_id)
         local_map = self.db.get_local_daily_avg_map()
         tank = float(self.get_user_settings().get("tank_size_l", 60.0))
+        if vehicle_id is not None:
+            veh = self.db.get_user_vehicle(vehicle_id)
+            if veh and veh.get("tank_litres"):
+                tank = float(veh["tank_litres"])
         return compute_fuel_analytics(
             all_entries,
             local_map,
@@ -1810,6 +1820,9 @@ class FuelTrackerService:
                 }
 
         active_price = local_cheapest or local_avg or national_avg
+        latest_odo = None
+        if hasattr(self, "ownership_db") and v.get("id") is not None:
+            latest_odo = self.ownership_db.get_latest_odometers().get(int(v["id"]))
         metrics = compute_vehicle_metrics(
             tank_litres=v.get("tank_litres"),
             cons_l_per_100km=eff_cons,
@@ -1842,6 +1855,7 @@ class FuelTrackerService:
             },
             "weekday_context": weekday_info,
             "historical_costs": historical_costs,
+            "latest_odometer_km": latest_odo,
             "metrics": metrics,
         }
 
@@ -1999,6 +2013,15 @@ class FuelTrackerService:
         base["desired_fill_l"] = payload.get("desired_fill_l")
         base["notes"] = (payload.get("notes") or "").strip()
         base["overrides"] = overrides
+        for extra in (
+            "current_odometer_km", "purchase_date", "purchase_price_sek",
+            "estimated_value_sek", "ownership_type", "monthly_lease_sek",
+            "reg_number", "engine_label",
+        ):
+            if extra in payload:
+                base[extra] = payload[extra]
+        if base.get("estimated_value_sek") is not None:
+            base["estimated_value_updated_at"] = utcnow_iso()
 
         created = self.db.create_user_vehicle(base)
         if sync_app_defaults and created["is_active"]:
@@ -2062,6 +2085,8 @@ class FuelTrackerService:
                 clean["cons_real_source"] = ""
             elif "cons_real_source" not in clean or not clean["cons_real_source"]:
                 clean["cons_real_source"] = "user_real"
+        if "estimated_value_sek" in clean and clean["estimated_value_sek"] is not None:
+            clean["estimated_value_updated_at"] = utcnow_iso()
         clean["overrides"] = overrides
         updated = self.db.update_user_vehicle(vehicle_id, clean)
         if not updated:
@@ -2470,5 +2495,6 @@ class FuelTrackerService:
                     last_bench = now
                     await self._run_scheduled_job("benchmark_sync", lambda: self.sync_benchmarks(force=False))
                 await self._run_scheduled_job("alert_delivery", self.dispatch_pending_alerts)
+                await self._run_scheduled_job("recurring_expenses", lambda: asyncio.to_thread(self.ownership_db.generate_due_recurring_expenses))
         finally:
             self.scheduler_running = False

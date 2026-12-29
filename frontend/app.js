@@ -191,26 +191,15 @@ const VIEW_LABELS = {
   overview: "Overview",
   vehicle: "My Vehicle",
   log: "Fuel Log",
-  discounts: "Discounts",
-  savings: "Savings",
-  history: "History",
-  alerts: "Alerts",
+  ownership: "Ownership Costs",
+  savings: "Savings & Discounts",
+  history: "Market History",
+  alerts: "Alerts & Reminders",
   settings: "Settings",
 };
 
-function setMobileMenuOpen(open) {
-  const nav = document.getElementById("mainNav");
-  const btn = document.getElementById("mobileMenuBtn");
-  const icon = document.getElementById("mobileMenuIcon");
-  if (!nav || !btn) return;
-  nav.classList.toggle("open", open);
-  btn.classList.toggle("active", open);
-  btn.setAttribute("aria-expanded", open ? "true" : "false");
-  if (icon) {
-    icon.innerHTML = open
-      ? '<line x1="6" y1="6" x2="18" y2="18"/><line x1="18" y1="6" x2="6" y2="18"/>'
-      : '<line x1="4" y1="6" x2="20" y2="6"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="18" x2="20" y2="18"/>';
-  }
+function setMobileMenuOpen(_open) {
+  // Delegated to fullscreen overlay in ownership.js
 }
 
 function setOriginLabels(label) {
@@ -222,45 +211,58 @@ function setOriginLabels(label) {
   if (resetBtn && !state.remoteLocation) resetBtn.textContent = `↺ Back to ${label}`;
 }
 
-function switchView(view) {
-  setMobileMenuOpen(false);
+function switchView(view, opts = {}) {
+  const mappedView = view === "discounts" ? "savings" : view;
   document.querySelectorAll(".nav-tab").forEach((b) => {
-    b.classList.toggle("active", b.dataset.view === view);
+    b.classList.toggle("active", b.dataset.view === mappedView);
   });
-  const activeLbl = document.getElementById("mobileActiveView");
-  if (activeLbl) activeLbl.textContent = VIEW_LABELS[view] || view;
-  document.getElementById("settingsBtn")?.classList.toggle("active", view === "settings");
+  const heading = document.getElementById("pageHeading");
+  if (heading) heading.textContent = VIEW_LABELS[mappedView] || mappedView;
   document.querySelectorAll(".view").forEach((v) => v.classList.remove("active"));
-  document.getElementById(`view-${view}`)?.classList.add("active");
-  if (view === "overview" && state.map) setTimeout(() => state.map.invalidateSize(), 100);
-  if (view === "vehicle") loadVehicles();
-  if (view === "log") loadFuelLog();
-  if (view === "discounts") loadDiscounts();
-  if (view === "savings") loadSavings();
-  if (view === "history") loadHistory();
-  if (view === "alerts") loadAlerts();
-  if (view === "settings") loadSettingsAndProviders();
+  document.getElementById(`view-${mappedView}`)?.classList.add("active");
+
+  const ownApi = window.TankKollOwnership;
+  if (ownApi) {
+    ownApi.syncContextualTopbar(mappedView);
+    if (!opts.fromHash && ownApi.VIEW_TO_HASH[mappedView]) {
+      const targetHash = `#${ownApi.VIEW_TO_HASH[mappedView]}`;
+      if (window.location.hash !== targetHash && !(mappedView === "ownership" && window.location.hash.startsWith("#ownership")) && !(mappedView === "savings" && window.location.hash.startsWith("#savings"))) {
+        history.replaceState(null, "", targetHash);
+      }
+    }
+  }
+
+  if (mappedView === "overview") {
+    if (state.map) setTimeout(() => state.map.invalidateSize(), 100);
+    ownApi?.loadOverviewSummary?.();
+  }
+  if (mappedView === "vehicle") loadVehicles();
+  if (mappedView === "log") {
+    ownApi?.ensureCategoriesAndVehicles?.();
+    loadFuelLog();
+  }
+  if (mappedView === "savings") {
+    if (view === "discounts") {
+      ownApi?.switchSavingsSubtab?.("discounts", false);
+    } else {
+      loadSavings();
+      loadDiscounts();
+      ownApi?.loadHistoricalSavingsSnapshot?.();
+    }
+  }
+  if (mappedView === "ownership") ownApi?.loadOwnershipTab?.();
+  if (mappedView === "history") loadHistory();
+  if (mappedView === "alerts") {
+    loadAlerts();
+    ownApi?.loadRemindersSection?.();
+  }
+  if (mappedView === "settings") loadSettingsAndProviders();
 }
+window.switchView = switchView;
 
 function initTabs() {
   document.querySelectorAll(".nav-tab").forEach((btn) => {
     btn.addEventListener("click", () => switchView(btn.dataset.view));
-  });
-  document.getElementById("settingsBtn")?.addEventListener("click", () => switchView("settings"));
-  const menuBtn = document.getElementById("mobileMenuBtn");
-  const nav = document.getElementById("mainNav");
-  menuBtn?.addEventListener("click", (e) => {
-    e.stopPropagation();
-    document.getElementById("locPopover")?.classList.add("hidden");
-    setMobileMenuOpen(!nav?.classList.contains("open"));
-  });
-  document.addEventListener("click", (e) => {
-    if (nav?.classList.contains("open") && !nav.contains(e.target) && !menuBtn?.contains(e.target)) {
-      setMobileMenuOpen(false);
-    }
-  });
-  document.addEventListener("keydown", (e) => {
-    if (e.key === "Escape") setMobileMenuOpen(false);
   });
 }
 
@@ -2107,6 +2109,7 @@ function bindEvents() {
       is_full_tank: document.getElementById("flFull").checked,
       missed_previous: document.getElementById("flMissed").checked,
       notes: document.getElementById("flNotes").value.trim(),
+      vehicle_id: document.getElementById("logVehicleFilter")?.value ? Number(document.getElementById("logVehicleFilter").value) : null,
     };
     try {
       if (state.editingLogId) {
@@ -2131,6 +2134,7 @@ function bindEvents() {
       document.getElementById("flSubmitBtn").textContent = "Save fill-up";
       document.getElementById("flCancelEditBtn").classList.add("hidden");
       loadFuelLog();
+      window.TankKollOwnership?.loadOverviewSummary?.();
     } catch (err) {
       showToast(`Error: ${err.message}`);
     }
@@ -2443,8 +2447,10 @@ async function loadFuelLog() {
   const params = new URLSearchParams({ period: state.logPeriod });
   const sd = document.getElementById("logStart").value;
   const ed = document.getElementById("logEnd").value;
+  const lvid = document.getElementById("logVehicleFilter")?.value;
   if (sd) params.set("start_date", sd);
   if (ed) params.set("end_date", ed);
+  if (lvid) params.set("vehicle_id", lvid);
 
   const d = await api(`/api/fuel-log?${params}`);
   document.getElementById("sampleNotice").classList.toggle("hidden", !d.has_sample_data);
@@ -2853,6 +2859,7 @@ function renderVehicleDashboard() {
 
   // Render Insights
   _renderVehicleInsights(active);
+  window.TankKollOwnership?.renderVehicleOwnershipStrip?.(active);
 
   // Sync detour calculator defaults from active vehicle
   document.getElementById("detLitres").value = active.metrics?.fill_litres ? Math.round(active.metrics.fill_litres) : 45;
@@ -3096,6 +3103,13 @@ async function openVehicleModal(tab = "catalog", editVehicle = null) {
     document.getElementById("vmManCo2").value = editVehicle.co2_g_km ?? "";
     document.getElementById("vmManHp").value = editVehicle.power_hp ?? "";
     document.getElementById("vmManNotes").value = editVehicle.notes || "";
+    const setV = (id, val) => { const el = document.getElementById(id); if (el) el.value = val ?? ""; };
+    setV("vmOwnershipType", editVehicle.ownership_type || "owned");
+    setV("vmOdometer", editVehicle.current_odometer_km ?? editVehicle.latest_odometer_km ?? "");
+    setV("vmPurchaseDate", editVehicle.purchase_date || "");
+    setV("vmPurchasePrice", editVehicle.purchase_price_sek ?? "");
+    setV("vmEstValue", editVehicle.estimated_value_sek ?? "");
+    setV("vmMonthlyLease", editVehicle.monthly_lease_sek ?? "");
   }
 
   _switchVehModalTab(editVehicle ? "manual" : tab);
@@ -3361,6 +3375,12 @@ function bindVehicleEvents() {
       annual_distance_km: numOrNull("vmManDist") ?? 15000,
       co2_g_km: numOrNull("vmManCo2"),
       power_hp: numOrNull("vmManHp"),
+      ownership_type: document.getElementById("vmOwnershipType")?.value || "owned",
+      current_odometer_km: numOrNull("vmOdometer"),
+      purchase_date: document.getElementById("vmPurchaseDate")?.value || null,
+      purchase_price_sek: numOrNull("vmPurchasePrice"),
+      estimated_value_sek: numOrNull("vmEstValue"),
+      monthly_lease_sek: numOrNull("vmMonthlyLease"),
       notes: document.getElementById("vmManNotes").value.trim(),
     };
     try {

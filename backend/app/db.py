@@ -368,7 +368,18 @@ class Database:
             self._ensure_column(conn, "alerts", "cooldown_hours", "INTEGER NOT NULL DEFAULT 24")
             self._ensure_column(conn, "vehicle_catalog", "catalog_key", "TEXT NOT NULL DEFAULT ''")
             self._ensure_column(conn, "user_vehicles", "catalog_key", "TEXT NOT NULL DEFAULT ''")
+            self._ensure_column(conn, "fill_ups", "vehicle_id", "INTEGER")
+            self._ensure_column(conn, "user_vehicles", "current_odometer_km", "REAL")
+            self._ensure_column(conn, "user_vehicles", "purchase_date", "TEXT")
+            self._ensure_column(conn, "user_vehicles", "purchase_price_sek", "REAL")
+            self._ensure_column(conn, "user_vehicles", "estimated_value_sek", "REAL")
+            self._ensure_column(conn, "user_vehicles", "estimated_value_updated_at", "TEXT")
+            self._ensure_column(conn, "user_vehicles", "ownership_type", "TEXT NOT NULL DEFAULT 'owned'")
+            self._ensure_column(conn, "user_vehicles", "monthly_lease_sek", "REAL")
+            self._ensure_column(conn, "user_vehicles", "reg_number", "TEXT NOT NULL DEFAULT ''")
+            self._ensure_column(conn, "user_vehicles", "engine_label", "TEXT NOT NULL DEFAULT ''")
             conn.execute("CREATE INDEX IF NOT EXISTS idx_vc_catalog_key ON vehicle_catalog(catalog_key)")
+            conn.execute("CREATE INDEX IF NOT EXISTS idx_fill_ups_vehicle ON fill_ups(vehicle_id)")
             # Backfill last_local_success_at once from existing last_success_at where missing
             conn.execute(
                 "UPDATE provider_state SET last_local_success_at = last_success_at "
@@ -1066,9 +1077,15 @@ class Database:
             return removed
 
     # --- Fuel Log (fill_ups) ---
-    def list_fill_ups(self) -> list[dict[str, Any]]:
+    def list_fill_ups(self, vehicle_id: int | None = None) -> list[dict[str, Any]]:
         with self._conn() as conn:
-            rows = conn.execute("SELECT * FROM fill_ups ORDER BY filled_at DESC, id DESC").fetchall()
+            if vehicle_id is not None:
+                rows = conn.execute(
+                    "SELECT * FROM fill_ups WHERE vehicle_id = ? ORDER BY filled_at DESC, id DESC",
+                    (vehicle_id,),
+                ).fetchall()
+            else:
+                rows = conn.execute("SELECT * FROM fill_ups ORDER BY filled_at DESC, id DESC").fetchall()
             return [_row_to_fill_up(r) for r in rows]
 
     def get_fill_up(self, entry_id: int) -> dict[str, Any] | None:
@@ -1122,8 +1139,8 @@ class Database:
                     filled_at, station_id, station_name, brand, fuel_type,
                     odometer_km, litres, pump_price_sek, discount_sek,
                     effective_price_sek, total_paid_sek, is_full_tank,
-                    missed_previous, notes, is_sample, created_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    missed_previous, notes, is_sample, vehicle_id, created_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     data["filled_at"],
@@ -1141,6 +1158,7 @@ class Database:
                     int(bool(data.get("missed_previous", False))),
                     data.get("notes", ""),
                     int(bool(data.get("is_sample", False))),
+                    data.get("vehicle_id"),
                     now,
                 ),
             )
@@ -1152,7 +1170,7 @@ class Database:
             "filled_at", "station_id", "station_name", "brand", "fuel_type",
             "odometer_km", "litres", "pump_price_sek", "discount_sek",
             "effective_price_sek", "total_paid_sek", "is_full_tank",
-            "missed_previous", "notes",
+            "missed_previous", "notes", "vehicle_id",
         }
         fields = {k: v for k, v in updates.items() if k in allowed}
         if not fields:
@@ -1646,9 +1664,12 @@ class Database:
                     torque_nm, transmission, gears, drivetrain, battery_kwh,
                     electric_range_km, weight_kg, boot_litres, annual_distance_km,
                     current_fuel_level_pct, desired_fill_l, overrides_json, notes,
+                    current_odometer_km, purchase_date, purchase_price_sek,
+                    estimated_value_sek, estimated_value_updated_at,
+                    ownership_type, monthly_lease_sek, reg_number, engine_label,
                     created_at, updated_at
                 ) VALUES (
-                    ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
+                    ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
                 )
                 """,
                 (
@@ -1691,6 +1712,15 @@ class Database:
                     data.get("desired_fill_l"),
                     json.dumps(data.get("overrides") or {}, ensure_ascii=False),
                     data.get("notes", ""),
+                    data.get("current_odometer_km"),
+                    data.get("purchase_date"),
+                    data.get("purchase_price_sek"),
+                    data.get("estimated_value_sek"),
+                    data.get("estimated_value_updated_at"),
+                    data.get("ownership_type") or "owned",
+                    data.get("monthly_lease_sek"),
+                    data.get("reg_number") or "",
+                    data.get("engine_label") or "",
                     now,
                     now,
                 ),
@@ -1708,6 +1738,9 @@ class Database:
             "power_kw", "power_hp", "torque_nm", "transmission", "gears", "drivetrain",
             "battery_kwh", "electric_range_km", "weight_kg", "boot_litres",
             "annual_distance_km", "current_fuel_level_pct", "desired_fill_l", "notes",
+            "current_odometer_km", "purchase_date", "purchase_price_sek",
+            "estimated_value_sek", "estimated_value_updated_at",
+            "ownership_type", "monthly_lease_sek", "reg_number", "engine_label",
         }
         sets: list[str] = []
         params: list[Any] = []

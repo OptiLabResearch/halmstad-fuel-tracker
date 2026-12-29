@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>TankKoll Halmstad — Live Fuel Prices</title>
-  <meta name="description" content="Self-hosted fuel price tracker for Halmstad, Frösakull and surrounding areas." />
+  <title>TankKoll — Fuel Intelligence &amp; Vehicle Ownership</title>
+  <meta name="description" content="Self-hosted Swedish fuel price tracker, market history, vehicle ownership cost platform, maintenance log, and reminders." />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
@@ -12,959 +12,1296 @@
   <link rel="manifest" href="./static/manifest.webmanifest" />
   <meta name="theme-color" content="#0f766e" />
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
-  <link rel="stylesheet" href="./static/styles.css?v=13" />
+  <link rel="stylesheet" href="./static/styles.css?v=14" />
+  <link rel="stylesheet" href="./static/ownership.css?v=1" />
 </head>
 <body>
-  <header class="topbar">
-    <div class="container topbar-inner">
-      <div class="brand">
-        <div class="brand-mark" aria-hidden="true">
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+  <div class="app-shell" id="appShell">
+    <!-- PERSISTENT / COLLAPSIBLE SIDEBAR (Desktop & Tablet) -->
+    <aside class="sidebar" id="sidebar" aria-label="Primary navigation">
+      <div class="sidebar-brand">
+        <button type="button" class="sidebar-brand-link" data-nav-view="overview" title="TankKoll Home">
+          <div class="brand-mark" aria-hidden="true">
+            <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M3 22V6a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v16"/>
+              <path d="M3 22h12"/>
+              <path d="M15 9h2a2 2 0 0 1 2 2v5a2 2 0 0 0 2 2h0a2 2 0 0 0 2-2V8l-3-3"/>
+              <rect x="6" y="7" width="6" height="5" rx="1"/>
+            </svg>
+          </div>
+          <div class="sidebar-brand-text">
+            <span class="sidebar-brand-name">TankKoll</span>
+            <span class="sidebar-brand-sub">Fuel &amp; Ownership</span>
+          </div>
+        </button>
+        <button type="button" class="sidebar-collapse-btn" id="sidebarCollapseBtn" aria-label="Collapse sidebar" aria-expanded="true" title="Collapse / expand sidebar">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>
+        </button>
+      </div>
+
+      <nav class="sidebar-nav" id="sidebarNav">
+        <div class="nav-group" role="group" aria-label="Fuel and Market">
+          <div class="nav-group-label">Fuel &amp; Market</div>
+          <button type="button" class="side-link nav-tab active" data-view="overview" title="Overview">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>
+            <span class="side-link-label">Overview</span>
+          </button>
+          <button type="button" class="side-link nav-tab" data-view="history" title="Market History">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+            <span class="side-link-label">Market History</span>
+          </button>
+          <button type="button" class="side-link nav-tab" data-view="savings" title="Savings &amp; Discounts">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"/><line x1="7" y1="7" x2="7.01" y2="7"/></svg>
+            <span class="side-link-label">Savings &amp; Discounts</span>
+          </button>
+        </div>
+
+        <div class="nav-group" role="group" aria-label="My Vehicle">
+          <div class="nav-group-label">My Vehicle</div>
+          <button type="button" class="side-link nav-tab" data-view="vehicle" title="My Vehicle">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M5 17h14M6 12l2-5h8l2 5M4 17a2 2 0 0 1-2-2v-1.5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2V15a2 2 0 0 1-2 2"/><circle cx="7.5" cy="17.5" r="2"/><circle cx="16.5" cy="17.5" r="2"/></svg>
+            <span class="side-link-label">My Vehicle</span>
+          </button>
+          <button type="button" class="side-link nav-tab" data-view="log" title="Fuel Log">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M3 22V6a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v16"/><path d="M3 22h12"/><path d="M15 9h2a2 2 0 0 1 2 2v5a2 2 0 0 0 2 2h0a2 2 0 0 0 2-2V8l-3-3"/><rect x="6" y="7" width="6" height="5" rx="1"/></svg>
+            <span class="side-link-label">Fuel Log</span>
+          </button>
+          <button type="button" class="side-link nav-tab" data-view="ownership" title="Ownership Costs">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="5" width="20" height="14" rx="2"/><line x1="2" y1="10" x2="22" y2="10"/></svg>
+            <span class="side-link-label">Ownership Costs</span>
+          </button>
+        </div>
+
+        <div class="nav-group" role="group" aria-label="Preferences">
+          <div class="nav-group-label">Preferences</div>
+          <button type="button" class="side-link nav-tab" data-view="alerts" title="Alerts &amp; Reminders">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
+            <span class="side-link-label">Alerts &amp; Reminders</span>
+            <span class="side-badge hidden" id="sidebarAlertBadge">0</span>
+          </button>
+          <button type="button" class="side-link nav-tab" data-view="settings" title="Settings">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.77 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+            <span class="side-link-label">Settings</span>
+          </button>
+        </div>
+      </nav>
+
+      <div class="sidebar-footer">
+        <span class="sidebar-footer-text">SEK · km / mil</span>
+        <span class="sidebar-footer-text" id="sidebarActiveVehicle">—</span>
+      </div>
+    </aside>
+
+    <!-- MAIN CONTENT WORKSPACE -->
+    <div class="app-main">
+      <header class="topbar-shell">
+        <div class="topbar-left">
+          <div class="mobile-brand-mark">
+            <div class="brand-mark" style="width:30px;height:30px;border-radius:9px" aria-hidden="true">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M3 22V6a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v16"/>
+                <path d="M3 22h12"/>
+                <path d="M15 9h2a2 2 0 0 1 2 2v5a2 2 0 0 0 2 2h0a2 2 0 0 0 2-2V8l-3-3"/>
+                <rect x="6" y="7" width="6" height="5" rx="1"/>
+              </svg>
+            </div>
+            <strong style="font-size:15px;letter-spacing:-0.02em">TankKoll</strong>
+          </div>
+          <h1 class="page-heading" id="pageHeading">Overview</h1>
+        </div>
+
+        <div class="topbar-right">
+          <!-- Location selector: ONLY shown on location-relevant views (Overview, Savings & Discounts) -->
+          <div class="loc-picker" id="locPickerWrap">
+            <button type="button" class="origin-chip origin-btn" id="originChip" title="Switch or search any city in Sweden">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 21s-6-5.33-6-10a6 6 0 1 1 12 0c0 4.67-6 10-6 10z"/><circle cx="12" cy="11" r="2.2"/></svg>
+              <span id="originLabel">Frösakull</span>
+              <span style="font-size:10px;opacity:0.7">▾</span>
+            </button>
+            <div id="locPopover" class="loc-popover hidden">
+              <button type="button" id="locGpsBtn" class="loc-gps-btn">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><line x1="12" y1="2" x2="12" y2="5"/><line x1="12" y1="19" x2="12" y2="22"/><line x1="2" y1="12" x2="5" y2="12"/><line x1="19" y1="12" x2="22" y2="12"/></svg>
+                <span>Use my current location</span>
+              </button>
+              <form id="locSearchForm" class="loc-search-row">
+                <input type="text" id="locSearchInput" placeholder="Search city in Sweden..." autocomplete="off" aria-label="Search city in Sweden" />
+                <button type="submit" class="btn btn-primary btn-sm">Go</button>
+              </form>
+              <div id="locSuggestions" class="loc-list"></div>
+              <button type="button" id="locResetBtn" class="loc-reset hidden" data-loc="home">↺ Back to Frösakull</button>
+            </div>
+          </div>
+
+          <button type="button" class="icon-btn" id="themeToggle" title="Toggle light/dark theme" aria-label="Toggle theme">
+            <svg id="themeIcon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+          </button>
+
+          <button type="button" class="btn btn-primary btn-sm" id="refreshBtn" title="Fetch latest prices">
+            <svg id="refreshIcon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><polyline points="21 3 21 9 15 9"/></svg>
+            <span>Refresh</span>
+          </button>
+
+          <button type="button" class="hamburger-btn" id="mobileMenuBtn" aria-label="Open navigation menu" aria-expanded="false" aria-controls="mobileNavOverlay">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="4" y1="6" x2="20" y2="6"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="18" x2="20" y2="18"/></svg>
+          </button>
+        </div>
+      </header>
+
+      <main class="shell-content">
+        <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+
+        <!-- OVERVIEW VIEW -->
+        <section id="view-overview" class="view active">
+          <!-- Concise Fuel Consumption, Ownership & Quick Actions strip -->
+          <div class="ov-quick-bar" id="ovQuickBar">
+            <button type="button" class="ov-mini-card" data-nav-view="log">
+              <span class="ov-mini-lbl">Actual Consumption</span>
+              <span class="ov-mini-val" id="ovConsVal">—</span>
+              <span class="ov-mini-sub" id="ovConsSub">From Fuel Log</span>
+            </button>
+            <button type="button" class="ov-mini-card" data-nav-view="ownership">
+              <span class="ov-mini-lbl">Ownership Cost (Month)</span>
+              <span class="ov-mini-val" id="ovOwnVal">—</span>
+              <span class="ov-mini-sub" id="ovOwnSub">YTD &amp; TCO breakdown</span>
+            </button>
+            <button type="button" class="ov-mini-card" data-nav-view="alerts">
+              <span class="ov-mini-lbl">Alerts &amp; Reminders</span>
+              <span class="ov-mini-val" id="ovRemVal">—</span>
+              <span class="ov-mini-sub" id="ovRemSub">All clear</span>
+            </button>
+            <div class="ov-actions-card">
+              <button type="button" class="btn btn-primary btn-sm" id="ovQuickLogFuelBtn">+ Log fuel</button>
+              <button type="button" class="btn btn-ghost btn-sm" id="ovQuickLogExpBtn">+ Log expense</button>
+            </div>
+          </div>
+
+          <div class="kpi-grid" id="kpiGrid">
+            <div class="kpi-card">
+              <div class="kpi-top">
+                <span class="kpi-label">Cheapest Petrol 95</span>
+                <span id="kpiB95Delta"></span>
+              </div>
+              <div class="kpi-value" id="kpiB95Price">—</div>
+              <div class="kpi-meta" id="kpiB95Meta">Loading...</div>
+            </div>
+            <div class="kpi-card">
+              <div class="kpi-top">
+                <span class="kpi-label">Cheapest Diesel</span>
+                <span id="kpiDieselDelta"></span>
+              </div>
+              <div class="kpi-value" id="kpiDieselPrice">—</div>
+              <div class="kpi-meta" id="kpiDieselMeta">Loading...</div>
+            </div>
+            <div class="kpi-card">
+              <div class="kpi-top">
+                <span class="kpi-label" id="kpiAvgLabel">Average (95 / E10)</span>
+              </div>
+              <div class="kpi-value" id="kpiAvgPrice">—</div>
+              <div class="kpi-meta" id="kpiAvgMeta">—</div>
+            </div>
+            <div class="kpi-card">
+              <div class="kpi-top">
+                <span class="kpi-label">Last Updated</span>
+                <span class="live-pill">Live</span>
+              </div>
+              <div class="kpi-value kpi-value-sm" id="kpiUpdated">—</div>
+              <div class="kpi-meta" id="kpiUpdatedMeta">—</div>
+            </div>
+          </div>
+
+          <div class="toolbar card">
+            <div class="fuel-pills" id="fuelPills" role="tablist" aria-label="Fuel type">
+              <button class="pill active" data-fuel="bensin_95">95 / E10</button>
+              <button class="pill" data-fuel="bensin_98">98</button>
+              <button class="pill" data-fuel="diesel">Diesel</button>
+              <button class="pill" data-fuel="e85">E85</button>
+              <button class="pill" data-fuel="hvo100">HVO100</button>
+            </div>
+
+            <div class="filters">
+              <select id="brandFilter" aria-label="Brand">
+                <option value="all">All brands</option>
+              </select>
+              <select id="distanceFilter" aria-label="Max distance">
+                <option value="5">≤ 5 km</option>
+                <option value="10">≤ 10 km</option>
+                <option value="15" selected>≤ 15 km</option>
+                <option value="25">≤ 25 km</option>
+              </select>
+              <select id="freshnessFilter" aria-label="Freshness">
+                <option value="all">Any age</option>
+                <option value="fresh">≤ 2 h</option>
+                <option value="today">≤ 24 h</option>
+                <option value="recent">≤ 3 days</option>
+              </select>
+              <input type="number" id="maxPriceFilter" class="input-compact" placeholder="Max kr/l" step="0.1" min="10" max="40" aria-label="Max price" />
+              <label class="toggle-chip">
+                <input type="checkbox" id="favFilter" />
+                <span>★ Favourites</span>
+              </label>
+              <label class="toggle-chip" title="Also show stations without a price for the selected fuel">
+                <input type="checkbox" id="includeNoPrice" />
+                <span>Show unpriced</span>
+              </label>
+              <select id="sortSelect" aria-label="Sort by">
+                <option value="price">Lowest effective kr/l</option>
+                <option value="net_cost">Lowest total incl. driving</option>
+                <option value="distance">Nearest</option>
+                <option value="updated">Most recent</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="split-layout">
+            <div class="card map-card">
+              <div class="map-legend-float">
+                <span class="item"><span class="dot dot-cheap"></span>Cheap</span>
+                <span class="item"><span class="dot dot-mid"></span>Mid</span>
+                <span class="item"><span class="dot dot-high"></span>High</span>
+              </div>
+              <div id="map" class="map-container" aria-label="Interactive station map"></div>
+            </div>
+
+            <div class="card table-card">
+              <div class="card-head">
+                <h2 class="card-title">Stations <span class="count-badge" id="stationCount">0</span></h2>
+                <span class="muted-sm" id="originHint">Distance from Frösakull</span>
+              </div>
+              <div class="table-wrap">
+                <table class="station-table">
+                  <thead>
+                    <tr>
+                      <th>Station</th>
+                      <th class="num sortable" data-sort="distance" aria-sort="none"><button type="button" class="sort-btn" data-sort="distance">Dist.<span class="sort-ind" aria-hidden="true"></span></button></th>
+                      <th class="num sortable sort-active" data-sort="price" aria-sort="ascending"><button type="button" class="sort-btn" data-sort="price">Eff. kr/l<span class="sort-ind" aria-hidden="true">↑</span></button></th>
+                      <th class="actions-col"></th>
+                    </tr>
+                  </thead>
+                  <tbody id="stationRows">
+                    <tr><td colspan="4" class="empty-cell">Loading stations...</td></tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+
+          <div class="card chain-strip" id="chainStrip">
+            <div class="card-head">
+              <h2 class="card-title">Chain list prices</h2>
+              <span class="muted-sm">Reference baseline · bensinstation.nu</span>
+            </div>
+            <div class="chain-grid" id="chainGrid"></div>
+          </div>
+        </section>
+
+        <!-- MARKET HISTORY VIEW -->
+        <section id="view-history" class="view">
+          <div class="toolbar card">
+            <div class="fuel-pills" id="historyFuelPills">
+              <button class="pill active" data-fuel="bensin_95">95 / E10</button>
+              <button class="pill" data-fuel="bensin_98">98</button>
+              <button class="pill" data-fuel="diesel">Diesel</button>
+              <button class="pill" data-fuel="e85">E85</button>
+              <button class="pill" data-fuel="hvo100">HVO100</button>
+            </div>
+            <div class="filters hist-controls">
+              <div class="fuel-pills range-pills" id="historyRangePills">
+                <button class="pill" data-range="30d">30D</button>
+                <button class="pill" data-range="90d">90D</button>
+                <button class="pill active" data-range="1y">1Y</button>
+                <button class="pill" data-range="3y">3Y</button>
+                <button class="pill" data-range="5y">5Y</button>
+                <button class="pill" data-range="all">ALL</button>
+              </div>
+              <button type="button" class="toggle-chip active" id="histToggleEvents" title="Show event markers and tax-cut bands">Events</button>
+              <button type="button" class="toggle-chip active" id="histToggleFillups" title="Overlay your personal fill-up pump prices">My Fill-ups</button>
+              <button type="button" class="toggle-chip" id="histToggleTax" title="Show fuel vs. tax wedge chart (95 &amp; Diesel)">Tax Wedge</button>
+              <button type="button" class="btn btn-sm btn-ghost" id="histSyncBtn" title="Refresh historical benchmarks now">Sync</button>
+            </div>
+          </div>
+
+          <div class="kpi-grid" id="historyKpis"></div>
+          <div id="historyCaveats" class="caveat-bar hidden"></div>
+
+          <div class="card hist-main-card">
+            <div class="card-head">
+              <div>
+                <h2 class="card-title">Market Price History &amp; Context</h2>
+                <span class="muted-sm" id="historyMeta">Loading historical series…</span>
+              </div>
+              <div class="hist-cat-filters" id="histCategoryFilters">
+                <button type="button" class="cat-chip active" data-cat="swedish_policy"><span class="cat-dot cat-swedish_policy"></span>SE Policy</button>
+                <button type="button" class="cat-chip active" data-cat="geopolitics"><span class="cat-dot cat-geopolitics"></span>Geopolitics</button>
+                <button type="button" class="cat-chip active" data-cat="oil_opec"><span class="cat-dot cat-oil_opec"></span>Oil / OPEC</button>
+                <button type="button" class="cat-chip active" data-cat="macro_fx"><span class="cat-dot cat-macro_fx"></span>Macro / FX</button>
+                <button type="button" class="cat-chip active" data-cat="detected_move"><span class="cat-dot cat-detected_move"></span>Detected</button>
+              </div>
+            </div>
+            <div class="chart-box hist-chart-box">
+              <canvas id="historyChart"></canvas>
+            </div>
+            <div id="histEventChips" class="hist-event-chips"></div>
+            <div id="histEventDetail" class="hist-event-detail hidden"></div>
+            <p class="footnote" id="historyAttribution">
+              EU Weekly Oil Bulletin, European Commission; compiled by fuel-prices.eu (CC BY 4.0). Daily B2B reference: OKQ8 Företag (incl. VAT). Market-level data is kept separate from personal vehicle expenses.
+            </p>
+          </div>
+
+          <div class="card hidden" id="histTaxCard" style="margin-top:14px">
+            <div class="card-head">
+              <h2 class="card-title">Fuel vs. Tax Wedge (EU Weekly Oil Bulletin)</h2>
+              <span class="muted-sm" id="histTaxMeta">—</span>
+            </div>
+            <div class="chart-box" style="height:220px"><canvas id="histTaxChart"></canvas></div>
+            <p class="footnote">Breaks down Swedish consumer pump average into net-of-tax fuel/margin vs. total tax wedge (CO₂, energy tax &amp; VAT) in kr/l.</p>
+          </div>
+
+          <div class="history-grid" style="margin-top:14px">
+            <div class="card">
+              <div class="card-head">
+                <div>
+                  <h2 class="card-title">Weekday Timing Pattern</h2>
+                  <span class="muted-sm" id="weekdayMeta">—</span>
+                </div>
+                <div class="filters">
+                  <select id="weekdayPeriod" class="compact-select">
+                    <option value="1y">Last 1Y</option>
+                    <option value="3y" selected>Last 3Y</option>
+                    <option value="5y">Last 5Y</option>
+                    <option value="all">All (2008+)</option>
+                  </select>
+                  <select id="weekdaySource" class="compact-select">
+                    <option value="okq8_b2b" selected>OKQ8 list</option>
+                    <option value="local_pump">Local pump</option>
+                  </select>
+                </div>
+              </div>
+              <div class="chart-box" style="height:230px"><canvas id="weekdayChart"></canvas></div>
+              <div class="insight-box" id="cheapestDayBox">—</div>
+            </div>
+
+            <div class="card">
+              <div class="card-head">
+                <div>
+                  <h2 class="card-title">Monthly Seasonality</h2>
+                  <span class="muted-sm" id="seasonalityMeta">—</span>
+                </div>
+              </div>
+              <div class="chart-box" style="height:230px"><canvas id="seasonalityChart"></canvas></div>
+              <div class="insight-box" id="seasonalityBox">—</div>
+            </div>
+          </div>
+
+          <div class="card" style="margin-top:14px">
+            <div class="card-head">
+              <h2 class="card-title">Period Changes</h2>
+              <span class="muted-sm" id="periodTableMeta">—</span>
+            </div>
+            <div class="table-wrap">
+              <table class="station-table">
+                <thead>
+                  <tr><th>Period</th><th>Start</th><th>Latest</th><th>Change</th><th>Range (Min–Max)</th></tr>
+                </thead>
+                <tbody id="historyPeriodRows"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- MERGED SAVINGS & DISCOUNTS VIEW -->
+        <section id="view-savings" class="view">
+          <div class="subtabs" role="tablist" aria-label="Savings and Discounts sections">
+            <button type="button" class="subtab active" data-sav-tab="calculator" role="tab" aria-selected="true">Savings &amp; Route Calculator</button>
+            <button type="button" class="subtab" data-sav-tab="discounts" role="tab" aria-selected="false">Memberships &amp; Discounts</button>
+          </div>
+
+          <div id="sav-pane-calculator" class="subpane active">
+            <div class="card savings-controls">
+              <div class="card-head">
+                <h2 class="card-title">Net Savings Calculator (incl. Detour)</h2>
+                <span class="muted-sm">Effective fuel prices after active discounts and driving cost</span>
+              </div>
+              <div class="form-grid">
+                <label class="field">
+                  <span>Fuel type</span>
+                  <select id="savFuel">
+                    <option value="bensin_95">Petrol 95 / E10</option>
+                    <option value="bensin_98">Petrol 98</option>
+                    <option value="diesel">Diesel</option>
+                    <option value="e85">E85</option>
+                    <option value="hvo100">HVO100</option>
+                  </select>
+                </label>
+                <label class="field">
+                  <span>Tank size (litres)</span>
+                  <input type="number" id="savTank" value="60" min="10" max="150" step="1" />
+                </label>
+                <label class="field">
+                  <span>Consumption (L/10km)</span>
+                  <div style="display:flex;gap:6px">
+                    <input type="number" id="savCons" value="0.75" min="0.2" max="2.5" step="0.01" />
+                    <button type="button" id="useMeasuredBtn" class="btn btn-ghost btn-sm" title="Use measured Fuel Log average">Actual</button>
+                  </div>
+                </label>
+                <label class="field">
+                  <span>Starting location</span>
+                  <select id="savOriginPreset">
+                    <option value="56.6525,12.7422,Frösakull">Frösakull</option>
+                    <option value="56.6745,12.8578,Halmstad centrum">Halmstad centre</option>
+                    <option value="56.6476,12.7289,Tylösand">Tylösand</option>
+                    <option value="56.5120,13.0440,Laholm">Laholm</option>
+                  </select>
+                </label>
+              </div>
+            </div>
+
+            <div class="kpi-grid savings-kpis" id="savingsKpis"></div>
+
+            <div class="card">
+              <div class="card-head"><h2 class="card-title">Ranked by Total Cost (After Discounts)</h2></div>
+              <div class="table-wrap">
+                <table class="station-table">
+                  <thead>
+                    <tr>
+                      <th>Station</th>
+                      <th class="num">Total dist.</th>
+                      <th class="num">Extra RT detour</th>
+                      <th class="num">Eff. kr/l</th>
+                      <th class="num">Drive cost</th>
+                      <th class="num">Total cost</th>
+                      <th class="num">Net vs nearest</th>
+                    </tr>
+                  </thead>
+                  <tbody id="savingsRows"></tbody>
+                </table>
+              </div>
+            </div>
+
+            <div class="card" style="margin-top:14px">
+              <div class="card-head">
+                <h2 class="card-title">Route Corridor Lookup</h2>
+                <span class="muted-sm">Find cheapest stops along a drive (uses 2–3 HERE calls on demand)</span>
+              </div>
+              <form id="corridorForm" class="inline-form">
+                <input type="text" id="corrFrom" value="Halmstad" placeholder="From" required />
+                <input type="text" id="corrTo" value="Trollhättan" placeholder="To" required />
+                <button type="submit" class="btn btn-primary btn-sm">Find stops</button>
+              </form>
+              <div id="corridorMeta" class="muted-sm" style="margin-bottom:8px"></div>
+              <div id="corridorResults" class="chain-grid"></div>
+            </div>
+          </div>
+
+          <div id="sav-pane-discounts" class="subpane">
+            <div class="settings-split" style="margin-bottom:12px">
+              <div class="card">
+                <div class="card-head">
+                  <h2 class="card-title">Active Memberships &amp; Cards</h2>
+                  <span class="muted-sm" id="fillLitresHint">—</span>
+                </div>
+                <form id="discountProfileForm" class="form-stack">
+                  <div class="two-col">
+                    <label class="toggle-chip"><input type="checkbox" id="memPreem" /><span>Preem Medlem</span></label>
+                    <label class="toggle-chip"><input type="checkbox" id="memCircleK" /><span>Circle K EXTRA</span></label>
+                    <label class="toggle-chip"><input type="checkbox" id="memOK" /><span>OKQ8 Member</span></label>
+                    <label class="toggle-chip"><input type="checkbox" id="memSt1" /><span>St1 Mobility</span></label>
+                    <label class="toggle-chip"><input type="checkbox" id="cardPreemMC" /><span>Preem Mastercard</span></label>
+                    <label class="toggle-chip"><input type="checkbox" id="cardCarPay" /><span>CarPay / Volvokort</span></label>
+                    <label class="toggle-chip"><input type="checkbox" id="cardQstar" /><span>Qstar Smartkort</span></label>
+                    <label class="toggle-chip"><input type="checkbox" id="inclCashback" /><span>Rank with annual cashback</span></label>
+                  </div>
+                  <div class="three-col">
+                    <label class="field"><span>Current tank level (%)</span><input type="number" id="profFuelLvl" min="0" max="95" step="5" /></label>
+                    <label class="field"><span>INGO free litres (manual)</span><input type="number" id="profIngoFree" min="0" max="500" step="0.5" /></label>
+                    <label class="field"><span>Tanka bonus (manual SEK)</span><input type="number" id="profTankaBonus" min="0" max="5000" step="1" /></label>
+                  </div>
+                  <div class="three-col">
+                    <label class="field"><span>Circle K visits (manual, 90d)</span><input type="number" id="profCkVisits" min="0" max="200" /></label>
+                    <label class="field"><span>CK welcome fills left (manual)</span><input type="number" id="profCkWelcome" min="0" max="3" /></label>
+                    <label class="field"><span>CK joined date</span><input type="date" id="profCkDate" /></label>
+                  </div>
+                  <button type="submit" class="btn btn-primary btn-sm">Save discount profile</button>
+                </form>
+              </div>
+
+              <div class="card">
+                <div class="card-head"><h2 class="card-title">Add Personal Discount / Campaign</h2></div>
+                <form id="addRuleForm" class="form-stack">
+                  <div class="two-col">
+                    <label class="field"><span>Brand</span>
+                      <select id="ruleBrand">
+                        <option>Preem</option><option>Circle K</option><option>OKQ8</option>
+                        <option>INGO</option><option>Tanka</option><option>St1</option><option>Qstar</option><option>All</option>
+                      </select>
+                    </label>
+                    <label class="field"><span>Amount (kr/l)</span><input type="number" id="ruleAmt" step="0.01" min="0.01" max="10" required /></label>
+                  </div>
+                  <label class="field"><span>Campaign / Offer name</span><input type="text" id="ruleName" placeholder="e.g. App coupon 0.40 kr/l" required /></label>
+                  <div class="two-col">
+                    <label class="field"><span>Start date</span><input type="date" id="ruleStart" /></label>
+                    <label class="field"><span>End date</span><input type="date" id="ruleEnd" /></label>
+                  </div>
+                  <div class="two-col">
+                    <label class="field"><span>Station type</span>
+                      <select id="ruleType"><option value="all">All</option><option value="staffed">Staffed</option><option value="unmanned">Unmanned</option></select>
+                    </label>
+                    <label class="field"><span>Stacking</span>
+                      <select id="ruleStack"><option value="highest_only">Best only (no double-count)</option><option value="stackable">Stackable</option></select>
+                    </label>
+                  </div>
+                  <button type="submit" class="btn btn-primary btn-sm">Add discount rule</button>
+                </form>
+              </div>
+            </div>
+
+            <div class="card" style="margin-bottom:14px">
+              <div class="card-head">
+                <h2 class="card-title">Historical Savings Snapshot</h2>
+                <span class="muted-sm">From your recorded Fuel Log</span>
+              </div>
+              <div id="savHistDiscounts" class="muted-sm">Loading...</div>
+            </div>
+
+            <div class="card">
+              <div class="card-head">
+                <h2 class="card-title">Discount Rules &amp; Official Sources</h2>
+                <button class="btn btn-ghost btn-sm" id="verifySourcesBtn">Check official pages now</button>
+              </div>
+              <div class="table-wrap">
+                <table class="station-table">
+                  <thead>
+                    <tr><th>Rule</th><th>Brand</th><th class="num">kr/l</th><th>Validity / Type</th><th>Status</th><th class="actions-col"></th></tr>
+                  </thead>
+                  <tbody id="discountRulesRows"></tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- MY VEHICLE VIEW -->
+        <section id="view-vehicle" class="view">
+          <div class="card veh-profile-card">
+            <div class="veh-bar-top">
+              <div class="veh-switcher" id="vehSwitcher" aria-label="Saved vehicles"></div>
+              <div class="veh-bar-actions">
+                <button type="button" class="btn btn-primary btn-sm" id="vehAddBtn">+ Add vehicle</button>
+                <button type="button" class="btn btn-ghost btn-sm hidden" id="vehEditBtn">Edit profile &amp; specs</button>
+                <button type="button" class="btn btn-ghost btn-sm hidden" id="vehDeleteBtn" title="Remove selected vehicle">Delete</button>
+              </div>
+            </div>
+            <div id="vehHeaderBody"></div>
+          </div>
+
+          <div id="vehEmptyState" class="card veh-empty hidden">
+            <h2 class="card-title">Personalize Your Fuel &amp; Ownership Costs</h2>
+            <p class="muted-sm" style="max-width:560px;margin:6px auto 14px">
+              Search 26,000+ European &amp; Swedish car variants (offline CC BY 4.0 catalog) or enter your vehicle manually to unlock tank fill costs, Swedish mil costs, depreciation, maintenance intervals, and detour savings.
+            </p>
+            <div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap">
+              <button type="button" class="btn btn-primary btn-sm" id="vehEmptySearchBtn">Choose from catalog</button>
+              <button type="button" class="btn btn-ghost btn-sm" id="vehEmptyManualBtn">Add manually</button>
+            </div>
+            <div class="plate-lookup-box plate-lookup-centered">
+              <span class="muted-sm">Know your reg. plate? Look up exact specs in a new tab:</span>
+              <form class="plate-lookup-form" data-plate-form>
+                <div class="plate-input-wrap">
+                  <span class="plate-s-badge" aria-hidden="true">S</span>
+                  <input type="text" maxlength="8" placeholder="ABC 123" autocomplete="off" spellcheck="false" aria-label="Swedish license plate" data-plate-input />
+                </div>
+                <button type="submit" class="btn btn-primary btn-sm" data-plate-site="carinfo">car.info ↗</button>
+                <button type="button" class="btn btn-ghost btn-sm" data-plate-site="biluppgifter">biluppgifter.se ↗</button>
+              </form>
+              <div class="plate-hint hidden" data-plate-error></div>
+            </div>
+          </div>
+
+          <div id="vehDashboardBody" class="hidden">
+            <div class="kpi-grid veh-kpi-grid" id="vehKpis"></div>
+
+            <!-- Ownership Valuation Strip -->
+            <div class="card" style="margin-bottom:14px" id="vehOwnershipStrip">
+              <div class="card-head">
+                <h2 class="card-title">Ownership Valuation &amp; Odometer</h2>
+                <button type="button" class="btn btn-ghost btn-sm" id="vehOpenOwnershipBtn">View Ownership Costs →</button>
+              </div>
+              <div class="veh-specs-grid" id="vehOwnershipMeta"></div>
+            </div>
+
+            <div class="card" style="margin-bottom:14px">
+              <div class="card-head">
+                <div>
+                  <h2 class="card-title">Interactive Cost Controls</h2>
+                  <span class="muted-sm">Adjust sliders or values for instant recalculation · Save to keep changes</span>
+                </div>
+                <button type="button" class="btn btn-primary btn-sm" id="vehSaveControlsBtn">Save changes</button>
+              </div>
+              <div class="veh-controls-grid">
+                <label class="field">
+                  <div class="veh-field-head">
+                    <span>Annual driving distance</span>
+                    <span class="muted-sm" id="vehMilReadout">1 500 mil/yr</span>
+                  </div>
+                  <input type="range" id="vehDistSlider" min="0" max="50000" step="500" value="15000" />
+                  <div class="veh-input-unit">
+                    <input type="number" id="vehDistInput" min="0" max="200000" step="100" value="15000" />
+                    <span>km/yr</span>
+                  </div>
+                </label>
+
+                <label class="field">
+                  <div class="veh-field-head">
+                    <span>Fuel consumption</span>
+                    <span class="muted-sm" id="vehConsMilReadout">— L/10km</span>
+                  </div>
+                  <div class="veh-input-unit">
+                    <input type="number" id="vehConsInput" min="0.5" max="35" step="0.05" placeholder="L/100 km" />
+                    <span>L/100 km</span>
+                  </div>
+                  <div class="veh-chip-row" id="vehConsChips"></div>
+                </label>
+
+                <label class="field">
+                  <div class="veh-field-head">
+                    <span>Fuel price</span>
+                    <span class="muted-sm" id="vehPriceSourceLabel">Active estimate</span>
+                  </div>
+                  <div class="veh-input-unit">
+                    <input type="number" id="vehPriceInput" min="5" max="50" step="0.01" placeholder="kr/l" />
+                    <span>kr/l</span>
+                  </div>
+                  <div class="veh-chip-row" id="vehPriceChips"></div>
+                </label>
+
+                <label class="field">
+                  <div class="veh-field-head">
+                    <span>Tank capacity</span>
+                    <span class="muted-sm" id="vehTankSourceLabel">—</span>
+                  </div>
+                  <div class="veh-input-unit">
+                    <input type="number" id="vehTankInput" min="10" max="200" step="0.5" placeholder="Litres" />
+                    <span>L</span>
+                  </div>
+                </label>
+
+                <label class="field">
+                  <div class="veh-field-head">
+                    <span>Current fuel level</span>
+                    <span class="muted-sm" id="vehLevelReadout">25%</span>
+                  </div>
+                  <input type="range" id="vehLevelSlider" min="0" max="95" step="5" value="25" />
+                  <div class="muted-sm" id="vehRemainReadout">—</div>
+                </label>
+
+                <label class="field">
+                  <div class="veh-field-head">
+                    <span>Desired refill amount</span>
+                    <span class="muted-sm" id="vehFillCostReadout">—</span>
+                  </div>
+                  <div class="veh-input-unit">
+                    <input type="number" id="vehFillInput" min="1" max="200" step="0.5" placeholder="Auto from tank %" />
+                    <span>L</span>
+                  </div>
+                  <div class="veh-chip-row">
+                    <button type="button" class="mini-chip" id="vehFillAutoBtn">Auto (to full)</button>
+                  </div>
+                </label>
+              </div>
+            </div>
+
+            <div class="history-grid" style="margin-bottom:14px">
+              <div class="card">
+                <div class="card-head">
+                  <h2 class="card-title">Savings &amp; Price Benchmarks</h2>
+                  <span class="muted-sm" id="vehBenchFuelLabel">—</span>
+                </div>
+                <div id="vehInsightsBody" class="veh-insights-body"></div>
+              </div>
+
+              <div class="card">
+                <div class="card-head">
+                  <div>
+                    <h2 class="card-title">Is It Worth the Detour?</h2>
+                    <span class="muted-sm">Additional round-trip km only (not total distance)</span>
+                  </div>
+                </div>
+                <div class="veh-detour-inputs">
+                  <label class="field"><span>Price diff (kr/l cheaper)</span><input type="number" id="detDiff" step="0.05" min="0" max="15" value="0.50" /></label>
+                  <label class="field"><span>Extra distance one-way (km)</span><input type="number" id="detExtraKm" step="0.5" min="0" max="100" value="4.0" /></label>
+                  <label class="field"><span>Refill litres</span><input type="number" id="detLitres" step="1" min="1" max="200" value="45" /></label>
+                </div>
+                <div id="detResultBox" class="veh-detour-result"></div>
+              </div>
+            </div>
+
+            <div class="card hidden" id="vehCompareCard" style="margin-bottom:14px">
+              <div class="card-head">
+                <h2 class="card-title">Saved Vehicle Comparison</h2>
+                <span class="muted-sm">Estimated costs based on each vehicle’s consumption &amp; annual distance</span>
+              </div>
+              <div class="table-wrap">
+                <table class="station-table">
+                  <thead>
+                    <tr><th>Vehicle</th><th>Fuel</th><th class="num">Consumption</th><th class="num">Cost/mil</th><th class="num">Annual L</th><th class="num">Monthly</th><th class="num">Annual</th></tr>
+                  </thead>
+                  <tbody id="vehCompareRows"></tbody>
+                </table>
+              </div>
+            </div>
+
+            <div class="card">
+              <details class="veh-specs-details" id="vehSpecsDetails">
+                <summary class="veh-specs-summary">
+                  <span>Technical Specifications &amp; Provenance</span>
+                  <span class="muted-sm" id="vehSpecsToggleHint">Expand details</span>
+                </summary>
+                <div id="vehSpecsGrid" class="veh-specs-grid"></div>
+                <div id="vehSpecsActions" class="veh-specs-actions"></div>
+              </details>
+              <p class="footnote" id="vehAttribution">
+                Vehicle specifications sourced from cardata.wiki, available under CC BY 4.0. Missing specifications are left blank rather than invented.
+              </p>
+            </div>
+          </div>
+        </section>
+
+        <!-- FUEL LOG VIEW -->
+        <section id="view-log" class="view">
+          <div class="toolbar card">
+            <div class="fuel-pills" id="logPeriodPills">
+              <button class="pill active" data-period="all">All time</button>
+              <button class="pill" data-period="year">This year</button>
+              <button class="pill" data-period="month">This month</button>
+            </div>
+            <div class="filters">
+              <select id="logVehicleFilter" aria-label="Filter by vehicle">
+                <option value="">All vehicles</option>
+              </select>
+              <input type="date" id="logStart" aria-label="Start date" />
+              <input type="date" id="logEnd" aria-label="End date" />
+              <button class="btn btn-ghost btn-sm" id="clearSamplesBtn" title="Remove temporary sample fill-ups">Clear samples</button>
+              <a class="btn btn-ghost btn-sm" href="./api/fuel-log/export.csv" download>Export CSV</a>
+              <label class="btn btn-ghost btn-sm" style="cursor:pointer">
+                Import CSV
+                <input type="file" id="importCsvInput" accept=".csv,text/csv" class="hidden" />
+              </label>
+            </div>
+          </div>
+
+          <div id="sampleNotice" class="insight-box hidden" style="margin-bottom:14px">
+            Showing temporary sample fill-ups so you can preview consumption, partial-fill intervals, and spend charts. Click <strong>Clear samples</strong> when you are ready to enter your real numbers.
+          </div>
+
+          <div class="kpi-grid">
+            <div class="kpi-card">
+              <div class="kpi-top"><span class="kpi-label">Avg Consumption</span></div>
+              <div class="kpi-value" id="logKpiCons">—</div>
+              <div class="kpi-meta" id="logKpiConsMeta">Full-tank intervals</div>
+            </div>
+            <div class="kpi-card">
+              <div class="kpi-top"><span class="kpi-label">Cost per mil (10 km)</span></div>
+              <div class="kpi-value" id="logKpiMil">—</div>
+              <div class="kpi-meta" id="logKpiMilMeta">—</div>
+            </div>
+            <div class="kpi-card">
+              <div class="kpi-top"><span class="kpi-label">Distance Driven</span></div>
+              <div class="kpi-value" id="logKpiDist">—</div>
+              <div class="kpi-meta" id="logKpiDistMeta">—</div>
+            </div>
+            <div class="kpi-card">
+              <div class="kpi-top"><span class="kpi-label">Total Spend</span></div>
+              <div class="kpi-value" id="logKpiSpend">—</div>
+              <div class="kpi-meta" id="logKpiSpendMeta">—</div>
+            </div>
+          </div>
+
+          <div id="logAnomalies" class="insight-box hidden" style="margin-bottom:14px;background:var(--high-bg);color:var(--high)"></div>
+
+          <div class="card" style="margin-bottom:14px">
+            <div class="card-head">
+              <div>
+                <h2 class="card-title">Quick Log Fill-up</h2>
+                <span class="muted-sm">Enter any 2 of Litres, Eff. Price/L, or Total Paid · Auto-synced to Ownership Costs (no duplicates)</span>
+              </div>
+            </div>
+            <div id="scanPhotoBar" class="scan-bar hidden">
+              <div class="scan-actions">
+                <input type="file" id="scanPhotosInput" accept="image/*" multiple class="hidden" />
+                <button type="button" id="scanPhotosBtn" class="btn btn-ghost btn-sm scan-btn">
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"></path>
+                    <circle cx="12" cy="13" r="4"></circle>
+                  </svg>
+                  <span id="scanPhotosBtnText">Scan photo(s)</span>
+                </button>
+                <span class="muted-sm scan-hint">Pump display, receipt, app screenshot, or dashboard (up to 2)</span>
+              </div>
+              <div id="scanThumbsWrap" class="scan-thumbs-wrap hidden">
+                <div id="scanThumbs" class="scan-thumbs"></div>
+                <button type="button" id="scanClearBtn" class="btn btn-ghost btn-sm">Clear</button>
+              </div>
+              <div id="scanStatus" class="scan-status hidden" role="status" aria-live="polite"></div>
+            </div>
+            <form id="fuelLogForm" class="form-grid">
+              <label class="field"><span>Date &amp; time</span><input type="datetime-local" id="flDate" required /></label>
+              <label class="field"><span>Station</span><input type="text" id="flStation" placeholder="e.g. INGO · Olofdalsvägen" required /></label>
+              <label class="field"><span>Fuel type</span>
+                <select id="flFuel">
+                  <option value="bensin_95">Petrol 95 / E10</option>
+                  <option value="bensin_98">Petrol 98</option>
+                  <option value="diesel">Diesel</option>
+                  <option value="e85">E85</option>
+                  <option value="hvo100">HVO100</option>
+                </select>
+              </label>
+              <label class="field"><span>Odometer (km)</span><input type="number" id="flOdo" step="1" min="0" placeholder="85000" /></label>
+              <label class="field"><span>Litres</span><input type="number" id="flLitres" step="0.01" min="0" placeholder="50.00" /></label>
+              <label class="field"><span>Eff. Price (kr/l)</span><input type="number" id="flPrice" step="0.001" min="0" placeholder="18.09" /></label>
+              <label class="field"><span>Total Paid (SEK)</span><input type="number" id="flTotal" step="0.01" min="0" placeholder="904.50" /></label>
+              <label class="field"><span>Discount (SEK)</span><input type="number" id="flDisc" step="0.01" min="0" value="0" /></label>
+              <label class="field"><span>Notes</span><input type="text" id="flNotes" placeholder="Optional note" /></label>
+              <div style="display:flex;align-items:flex-end;gap:10px;flex-wrap:wrap">
+                <label class="toggle-chip"><input type="checkbox" id="flFull" checked /><span>Full tank</span></label>
+                <label class="toggle-chip"><input type="checkbox" id="flMissed" /><span>Missed prev.</span></label>
+              </div>
+              <div style="display:flex;align-items:flex-end;gap:6px">
+                <button type="submit" id="flSubmitBtn" class="btn btn-primary btn-sm" style="flex:1">Save fill-up</button>
+                <button type="button" id="flCancelEditBtn" class="btn btn-ghost btn-sm hidden">Cancel</button>
+              </div>
+            </form>
+            <details style="margin-top:10px">
+              <summary class="muted-sm" style="cursor:pointer;font-weight:600">Paste receipt text (INGO / St1 / Preem)</summary>
+              <div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap">
+                <textarea id="receiptPasteInput" rows="2" placeholder="Paste e.g.: 2026.12.21 17:11 INGO 38,6 L × 18,14 SEK 700,20 SEK" style="flex:1;min-width:min(220px,100%);border-radius:10px;border:1px solid var(--border);background:var(--surface);color:var(--text);padding:7px 10px;font:inherit;font-size:12px"></textarea>
+                <button type="button" id="parseReceiptBtn" class="btn btn-ghost btn-sm">Auto-fill</button>
+              </div>
+            </details>
+          </div>
+
+          <div class="card" style="margin-bottom:14px">
+            <div class="card-head">
+              <h2 class="card-title">Your Price vs. Local Average</h2>
+              <span class="muted-sm">Actual paid (kr/l) vs recorded local benchmark</span>
+            </div>
+            <div class="chart-box" style="height:220px"><canvas id="logPriceCmpChart"></canvas></div>
+          </div>
+
+          <div class="history-grid" style="margin-bottom:14px">
+            <div class="card">
+              <div class="card-head"><h2 class="card-title">Monthly Spend &amp; Distance</h2><span class="muted-sm" id="logAnnualEst">—</span></div>
+              <div class="chart-box"><canvas id="logSpendChart"></canvas></div>
+            </div>
+            <div class="card">
+              <div class="card-head"><h2 class="card-title">Consumption Trend</h2><span class="muted-sm">L/10km (full-tank spans)</span></div>
+              <div class="chart-box"><canvas id="logConsChart"></canvas></div>
+            </div>
+          </div>
+
+          <div class="card" style="margin-bottom:14px">
+            <div class="card-head"><h2 class="card-title">Spending by Brand</h2><span class="muted-sm" id="logDiscountSummary">—</span></div>
+            <div class="chain-grid" id="logBrandGrid"></div>
+          </div>
+
+          <div class="card">
+            <div class="card-head"><h2 class="card-title">Fill-up History <span class="count-badge" id="logCount">0</span></h2></div>
+            <div class="table-wrap">
+              <table class="station-table">
+                <thead>
+                  <tr><th>Date</th><th>Station</th><th class="num">Odo</th><th class="num">Litres</th><th class="num">kr/l</th><th class="num">Total</th><th class="num">L/10km</th><th class="actions-col"></th></tr>
+                </thead>
+                <tbody id="logRows"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- OWNERSHIP COSTS VIEW (4 Sub-Tabs: Overview, Expenses, Service & Maintenance, Insurance) -->
+        <section id="view-ownership" class="view">
+          <div class="subtabs" id="ownSubtabs" role="tablist" aria-label="Ownership Costs sections">
+            <button type="button" class="subtab active" data-own-tab="overview" role="tab" aria-selected="true">Overview</button>
+            <button type="button" class="subtab" data-own-tab="expenses" role="tab" aria-selected="false">Expenses</button>
+            <button type="button" class="subtab" data-own-tab="maintenance" role="tab" aria-selected="false">Service &amp; Maintenance</button>
+            <button type="button" class="subtab" data-own-tab="insurance" role="tab" aria-selected="false">Insurance</button>
+          </div>
+
+          <!-- A. OWNERSHIP OVERVIEW -->
+          <div id="own-pane-overview" class="subpane active">
+            <div class="card own-filter-bar">
+              <div class="filters">
+                <select id="ownVehicleFilter" aria-label="Vehicle"><option value="">All vehicles</option></select>
+                <select id="ownRangeFilter" aria-label="Date range">
+                  <option value="current_month">Current month</option>
+                  <option value="current_year">Current year</option>
+                  <option value="previous_year">Previous year</option>
+                  <option value="rolling_12m" selected>Rolling 12 months</option>
+                  <option value="all_time">All time</option>
+                  <option value="custom">Custom range</option>
+                </select>
+                <input type="date" id="ownStartDate" class="hidden" aria-label="Start date" />
+                <input type="date" id="ownEndDate" class="hidden" aria-label="End date" />
+                <select id="ownCatFilter" aria-label="Expense category"><option value="all">All categories</option></select>
+              </div>
+              <div class="unit-toggle" role="group" aria-label="Distance unit">
+                <button type="button" class="active" data-unit="mil">kr/mil</button>
+                <button type="button" data-unit="km">kr/km</button>
+              </div>
+            </div>
+
+            <div class="kpi-grid" id="ownKpiGrid"></div>
+            <div id="ownDistanceNotice" class="muted-sm" style="margin:-6px 0 12px 2px"></div>
+
+            <div class="own-split-grid">
+              <div class="card">
+                <div class="card-head">
+                  <div>
+                    <h2 class="card-title">Monthly Expense Trend</h2>
+                    <span class="muted-sm">Fixed · Variable · Financing (actual cash outflows)</span>
+                  </div>
+                </div>
+                <div class="chart-box" style="height:260px"><canvas id="ownTrendChart"></canvas></div>
+              </div>
+              <div class="card">
+                <div class="card-head">
+                  <h2 class="card-title">Category Breakdown</h2>
+                  <span class="cost-pill cost-pill-actual">Actual cash</span>
+                </div>
+                <div id="ownCatBreakdown" class="metric-row-list"></div>
+              </div>
+            </div>
+
+            <div class="own-two-grid">
+              <div class="card">
+                <div class="card-head">
+                  <h2 class="card-title">Cost Composition &amp; Depreciation</h2>
+                  <span class="muted-sm">Cash vs Economic TCO</span>
+                </div>
+                <div id="ownCompositionBody" class="metric-row-list"></div>
+              </div>
+
+              <div class="card">
+                <div class="card-head">
+                  <h2 class="card-title">Year-over-Year Comparison</h2>
+                  <span class="muted-sm" id="ownYoyMeta">—</span>
+                </div>
+                <div id="ownYoyBody" class="metric-row-list"></div>
+              </div>
+            </div>
+
+            <div class="card" style="margin-bottom:14px">
+              <div class="card-head">
+                <div>
+                  <h2 class="card-title">Budget vs Actual</h2>
+                  <span class="muted-sm">Current month &amp; year thresholds</span>
+                </div>
+                <button type="button" class="btn btn-ghost btn-sm" id="ownAddBudgetBtn">+ Set budget</button>
+              </div>
+              <div id="ownBudgetsBody"></div>
+            </div>
+
+            <div class="methodology-box" id="ownMethodologyBox"></div>
+          </div>
+
+          <!-- B. EXPENSES -->
+          <div id="own-pane-expenses" class="subpane">
+            <div class="card own-filter-bar">
+              <div class="filters">
+                <input type="text" id="expSearch" placeholder="Search merchant, notes…" style="width:190px" aria-label="Search expenses" />
+                <select id="expVehFilter" aria-label="Vehicle"><option value="">All vehicles</option></select>
+                <select id="expCatFilter" aria-label="Category"><option value="all">All categories</option></select>
+                <select id="expSort" aria-label="Sort">
+                  <option value="date_desc">Newest first</option>
+                  <option value="date_asc">Oldest first</option>
+                  <option value="amount_desc">Highest amount</option>
+                  <option value="amount_asc">Lowest amount</option>
+                  <option value="category">Category</option>
+                </select>
+              </div>
+              <div class="filters">
+                <button type="button" class="btn btn-primary btn-sm" id="expAddBtn">+ Add expense</button>
+                <button type="button" class="btn btn-ghost btn-sm" id="expManageCatBtn">Categories</button>
+                <button type="button" class="btn btn-ghost btn-sm" id="expRecurringBtn">Recurring</button>
+                <a class="btn btn-ghost btn-sm" href="./api/ownership/expenses/export.csv" download>Export CSV</a>
+                <label class="btn btn-ghost btn-sm" style="cursor:pointer">
+                  Import CSV
+                  <input type="file" id="expImportCsvInput" accept=".csv,text/csv" class="hidden" />
+                </label>
+              </div>
+            </div>
+
+            <div class="card">
+              <div class="card-head">
+                <h2 class="card-title">Unified Expense Ledger <span class="count-badge" id="expCount">0</span></h2>
+                <span class="muted-sm" id="expTotalLabel">—</span>
+              </div>
+              <div class="own-table-wrap">
+                <table class="station-table">
+                  <thead>
+                    <tr>
+                      <th>Date</th>
+                      <th>Category</th>
+                      <th>Merchant / Description</th>
+                      <th class="num">Odo</th>
+                      <th class="num">Amount</th>
+                      <th class="actions-col"></th>
+                    </tr>
+                  </thead>
+                  <tbody id="expRows"></tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+
+          <!-- C. SERVICE & MAINTENANCE -->
+          <div id="own-pane-maintenance" class="subpane">
+            <div class="kpi-grid" id="maintKpiGrid"></div>
+
+            <div class="own-two-grid">
+              <div class="card">
+                <div class="card-head">
+                  <div>
+                    <h2 class="card-title">Maintenance Intervals &amp; Schedule</h2>
+                    <span class="muted-sm">Date &amp; mileage triggers</span>
+                  </div>
+                  <button type="button" class="btn btn-primary btn-sm" id="maintAddTaskBtn">+ Add interval</button>
+                </div>
+                <div id="maintTasksList" class="item-card-list"></div>
+              </div>
+
+              <div class="card">
+                <div class="card-head">
+                  <div>
+                    <h2 class="card-title">Service History</h2>
+                    <span class="muted-sm">Synced to Expenses (never counted twice)</span>
+                  </div>
+                  <button type="button" class="btn btn-primary btn-sm" id="maintAddRecBtn">+ Log service</button>
+                </div>
+                <div id="maintRecordsList" class="item-card-list"></div>
+              </div>
+            </div>
+          </div>
+
+          <!-- D. INSURANCE -->
+          <div id="own-pane-insurance" class="subpane">
+            <div class="own-two-grid">
+              <div class="card">
+                <div class="card-head">
+                  <div>
+                    <h2 class="card-title">Active Insurance Policy</h2>
+                    <span class="muted-sm">Tracks coverage, cost/km &amp; renewal</span>
+                  </div>
+                  <button type="button" class="btn btn-primary btn-sm" id="insAddBtn">+ Add policy</button>
+                </div>
+                <div id="insActiveBody"></div>
+              </div>
+
+              <div class="card">
+                <div class="card-head">
+                  <h2 class="card-title">Free Comparison Services</h2>
+                  <span class="muted-sm">External links · No personal ID stored</span>
+                </div>
+                <div id="insCompareLinks" class="comp-links-grid"></div>
+              </div>
+            </div>
+
+            <div class="card" style="margin-bottom:14px">
+              <div class="card-head"><h2 class="card-title">Policy History</h2></div>
+              <div class="own-table-wrap">
+                <table class="station-table">
+                  <thead>
+                    <tr><th>Provider</th><th>Coverage</th><th>Period</th><th class="num">Annual</th><th class="num">Deductible</th><th>Status</th><th class="actions-col"></th></tr>
+                  </thead>
+                  <tbody id="insHistoryRows"></tbody>
+                </table>
+              </div>
+            </div>
+
+            <div class="card">
+              <div class="card-head">
+                <div>
+                  <h2 class="card-title">Swedish Insurance Benchmark Database</h2>
+                  <span class="muted-sm" id="insBenchMeta">Published averages from Swedish insurers &amp; brokers</span>
+                </div>
+                <select id="insBenchFilter" class="compact-select" aria-label="Filter coverage">
+                  <option value="all">All coverage</option>
+                  <option value="traffic">Traffic (Trafik)</option>
+                  <option value="partial">Partial (Halv)</option>
+                  <option value="comprehensive">Comprehensive (Hel)</option>
+                </select>
+              </div>
+              <div class="caveat-bar" id="insBenchDisclaimer" style="margin-bottom:10px"></div>
+              <div class="own-table-wrap">
+                <table class="station-table">
+                  <thead>
+                    <tr><th>Source</th><th>Region / Segment</th><th>Coverage</th><th class="num">Monthly</th><th class="num">Annual</th><th>Period / Notes</th></tr>
+                  </thead>
+                  <tbody id="insBenchRows"></tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ALERTS & REMINDERS VIEW -->
+        <section id="view-alerts" class="view">
+          <div class="card" style="margin-bottom:14px">
+            <div class="card-head">
+              <div>
+                <h2 class="card-title">Vehicle Reminders</h2>
+                <span class="muted-sm" id="remCountsLabel">Insurance, tax, inspection, maintenance, tyres &amp; custom</span>
+              </div>
+              <button type="button" class="btn btn-primary btn-sm" id="remAddBtn">+ Add reminder</button>
+            </div>
+            <div id="remListBody" class="item-card-list"></div>
+          </div>
+
+          <div class="settings-split">
+            <div class="card">
+              <div class="card-head"><h2 class="card-title">Fuel Price Drop Alerts</h2></div>
+              <form id="alertForm" class="inline-form">
+                <select id="alertFuel">
+                  <option value="bensin_95">95 / E10</option>
+                  <option value="diesel">Diesel</option>
+                  <option value="e85">E85</option>
+                  <option value="hvo100">HVO100</option>
+                </select>
+                <select id="alertType">
+                  <option value="drop_1d">1-day drop (kr/l)</option>
+                  <option value="drop_nd">Multi-day drop (kr/l)</option>
+                  <option value="threshold">Below price (kr/l)</option>
+                </select>
+                <input type="number" id="alertThreshold" class="hidden" placeholder="Target (kr/l)" step="0.05" min="10" max="40" />
+                <input type="number" id="alertDrop" placeholder="Drop (kr/l)" step="0.05" min="0.05" max="10" value="0.30" />
+                <input type="number" id="alertDays" class="hidden" placeholder="Days" step="1" min="2" max="14" value="3" style="width:74px" />
+                <button type="submit" class="btn btn-primary btn-sm">Add alert</button>
+              </form>
+              <div class="muted-sm" style="margin:6px 0 10px">
+                1-day drop compares cheapest local station vs yesterday’s average. Multi-day drop compares vs the highest daily average over the last N days (24h cooldown).
+              </div>
+              <div id="alertsList" class="alerts-list"></div>
+            </div>
+
+            <div class="card">
+              <div class="card-head"><h2 class="card-title">Recent Price Alert Activity</h2></div>
+              <div id="alertEventsList" class="alerts-list"></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- SETTINGS VIEW -->
+        <section id="view-settings" class="view">
+          <div class="card" style="margin-bottom:16px">
+            <div class="card-head"><h2 class="card-title">Origin, Default Vehicle &amp; Notifications</h2></div>
+            <form id="settingsForm" class="form-stack">
+              <div class="two-col">
+                <label class="field"><span>Origin label</span><input type="text" id="setOriginLabel" /></label>
+                <div class="two-col">
+                  <label class="field"><span>Latitude</span><input type="number" id="setOriginLat" step="0.0001" /></label>
+                  <label class="field"><span>Longitude</span><input type="number" id="setOriginLon" step="0.0001" /></label>
+                </div>
+              </div>
+              <div class="two-col">
+                <label class="field"><span>Tank size (L)</span><input type="number" id="setTank" step="1" /></label>
+                <label class="field"><span>Consumption (L/10km)</span><input type="number" id="setCons" step="0.01" /></label>
+              </div>
+              <div class="two-col">
+                <div class="field">
+                  <span>Telegram Alerts (via Infisical env vars)</span>
+                  <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:34px;flex-wrap:wrap">
+                    <span class="muted-sm" id="telegramStatus">Not configured</span>
+                    <button type="button" class="btn btn-ghost btn-sm" id="testTelegramBtn">Test Telegram</button>
+                  </div>
+                </div>
+                <label class="field">
+                  <span>Alert Webhook URL (optional HTTPS: ntfy / Discord / JSON)</span>
+                  <span class="muted-sm" id="webhookStatus">Not configured</span>
+                  <div style="display:flex;gap:8px;flex-wrap:wrap">
+                    <input type="text" id="setWebhook" placeholder="Enter new HTTPS URL to update" style="flex:1;min-width:0" autocomplete="off" />
+                    <button type="button" class="btn btn-ghost btn-sm hidden" id="clearWebhookBtn">Clear</button>
+                    <button type="button" class="btn btn-ghost btn-sm" id="testWebhookBtn">Test</button>
+                  </div>
+                </label>
+              </div>
+              <div style="display:flex;gap:8px;flex-wrap:wrap">
+                <button type="submit" class="btn btn-primary btn-sm">Save settings</button>
+                <a class="btn btn-ghost btn-sm" href="./api/backup/db" download>Download DB backup</a>
+                <a class="btn btn-ghost btn-sm" href="./api/backup/full.zip" download>Full backup ZIP (incl. receipts)</a>
+              </div>
+            </form>
+          </div>
+
+          <h3 style="margin:4px 0 10px;font-size:12px;font-weight:700;color:var(--text-muted);text-transform:uppercase;letter-spacing:0.05em">Data Sources &amp; API Quotas</h3>
+          <div class="providers-grid" id="providersGrid"></div>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <!-- FULLSCREEN MOBILE NAVIGATION OVERLAY (No bottom navigation) -->
+  <div id="mobileNavOverlay" class="mobile-overlay" role="dialog" aria-modal="true" aria-label="Navigation menu" aria-hidden="true">
+    <div class="mobile-overlay-head">
+      <div class="mobile-brand-mark" style="display:flex">
+        <div class="brand-mark" style="width:32px;height:32px;border-radius:9px" aria-hidden="true">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
             <path d="M3 22V6a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v16"/>
             <path d="M3 22h12"/>
             <path d="M15 9h2a2 2 0 0 1 2 2v5a2 2 0 0 0 2 2h0a2 2 0 0 0 2-2V8l-3-3"/>
             <rect x="6" y="7" width="6" height="5" rx="1"/>
           </svg>
         </div>
-        <div>
-          <h1 class="brand-title">TankKoll <span class="brand-sub">Halmstad</span></h1>
-          <div class="brand-active-view" id="mobileActiveView">Overview</div>
-        </div>
+        <strong style="font-size:16px">TankKoll</strong>
       </div>
-
-      <nav class="nav-tabs" id="mainNav" aria-label="Main navigation">
-        <button class="nav-tab active" data-view="overview">Overview</button>
-        <button class="nav-tab" data-view="vehicle">My Vehicle</button>
-        <button class="nav-tab" data-view="log">Fuel Log</button>
-        <button class="nav-tab" data-view="discounts">Discounts</button>
-        <button class="nav-tab" data-view="savings">Savings</button>
-        <button class="nav-tab" data-view="history">History</button>
-        <button class="nav-tab" data-view="alerts">Alerts</button>
-        <button type="button" class="nav-mobile-loc" id="mobileLocBtn">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 21s-6-5.33-6-10a6 6 0 1 1 12 0c0 4.67-6 10-6 10z"/><circle cx="12" cy="11" r="2.2"/></svg>
-          <span>Location: <strong id="mobileOriginLabel">Frösakull</strong></span>
-          <span class="nav-mobile-loc-action">Change</span>
+      <button type="button" class="hamburger-btn" id="mobileMenuCloseBtn" style="display:grid" aria-label="Close navigation menu">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="6" y1="6" x2="18" y2="18"/><line x1="18" y1="6" x2="6" y2="18"/></svg>
+      </button>
+    </div>
+    <div class="mobile-overlay-body" id="mobileOverlayNav">
+      <div class="mobile-overlay-group">
+        <div class="mobile-overlay-label">Fuel &amp; Market</div>
+        <button type="button" class="mobile-nav-item active" data-view="overview">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>
+          <span>Overview</span>
         </button>
-      </nav>
-
-      <div class="topbar-actions">
-        <div class="loc-picker">
-          <button class="origin-chip origin-btn" id="originChip" title="Switch or search any city in Sweden">
-            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 21s-6-5.33-6-10a6 6 0 1 1 12 0c0 4.67-6 10-6 10z"/><circle cx="12" cy="11" r="2.2"/></svg>
-            <span id="originLabel">Frösakull</span>
-            <span style="font-size:10px;opacity:0.7">▾</span>
-          </button>
-          <div id="locPopover" class="loc-popover hidden">
-            <button type="button" id="locGpsBtn" class="loc-gps-btn">
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><line x1="12" y1="2" x2="12" y2="5"/><line x1="12" y1="19" x2="12" y2="22"/><line x1="2" y1="12" x2="5" y2="12"/><line x1="19" y1="12" x2="22" y2="12"/></svg>
-              <span>Use my current location</span>
-            </button>
-            <form id="locSearchForm" class="loc-search-row">
-              <input type="text" id="locSearchInput" placeholder="Search city in Sweden..." autocomplete="off" aria-label="Search city in Sweden" />
-              <button type="submit" class="btn btn-primary btn-sm">Go</button>
-            </form>
-            <div id="locSuggestions" class="loc-list"></div>
-            <button type="button" id="locResetBtn" class="loc-reset hidden" data-loc="home">↺ Back to Frösakull</button>
-          </div>
-        </div>
-        <button class="icon-btn" id="themeToggle" title="Toggle light/dark theme" aria-label="Toggle theme">
-          <svg id="themeIcon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+        <button type="button" class="mobile-nav-item" data-view="history">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+          <span>Market History</span>
         </button>
-        <button class="icon-btn" id="settingsBtn" data-view="settings" title="Settings &amp; data sources" aria-label="Settings and data sources">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.77 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+        <button type="button" class="mobile-nav-item" data-view="savings">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"/><line x1="7" y1="7" x2="7.01" y2="7"/></svg>
+          <span>Savings &amp; Discounts</span>
         </button>
-        <button class="btn btn-primary btn-sm" id="refreshBtn" title="Fetch latest prices">
-          <svg id="refreshIcon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><polyline points="21 3 21 9 15 9"/></svg>
-          <span>Refresh</span>
+      </div>
+      <div class="mobile-overlay-group">
+        <div class="mobile-overlay-label">My Vehicle</div>
+        <button type="button" class="mobile-nav-item" data-view="vehicle">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 17h14M6 12l2-5h8l2 5M4 17a2 2 0 0 1-2-2v-1.5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2V15a2 2 0 0 1-2 2"/><circle cx="7.5" cy="17.5" r="2"/><circle cx="16.5" cy="17.5" r="2"/></svg>
+          <span>My Vehicle</span>
         </button>
-        <button type="button" class="icon-btn mobile-menu-btn" id="mobileMenuBtn" aria-label="Toggle navigation menu" aria-expanded="false" aria-controls="mainNav">
-          <svg id="mobileMenuIcon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="4" y1="6" x2="20" y2="6"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="18" x2="20" y2="18"/></svg>
+        <button type="button" class="mobile-nav-item" data-view="log">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 22V6a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v16"/><path d="M3 22h12"/><path d="M15 9h2a2 2 0 0 1 2 2v5a2 2 0 0 0 2 2h0a2 2 0 0 0 2-2V8l-3-3"/><rect x="6" y="7" width="6" height="5" rx="1"/></svg>
+          <span>Fuel Log</span>
+        </button>
+        <button type="button" class="mobile-nav-item" data-view="ownership">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="5" width="20" height="14" rx="2"/><line x1="2" y1="10" x2="22" y2="10"/></svg>
+          <span>Ownership Costs</span>
+        </button>
+      </div>
+      <div class="mobile-overlay-group">
+        <div class="mobile-overlay-label">Preferences</div>
+        <button type="button" class="mobile-nav-item" data-view="alerts">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
+          <span>Alerts &amp; Reminders</span>
+        </button>
+        <button type="button" class="mobile-nav-item" data-view="settings">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.77 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+          <span>Settings</span>
         </button>
       </div>
     </div>
-  </header>
-
-  <main class="container main-content">
-    <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
-
-    <!-- OVERVIEW VIEW -->
-    <section id="view-overview" class="view active">
-      <div class="kpi-grid" id="kpiGrid">
-        <div class="kpi-card">
-          <div class="kpi-top">
-            <span class="kpi-label">Cheapest Petrol 95</span>
-            <span id="kpiB95Delta"></span>
-          </div>
-          <div class="kpi-value" id="kpiB95Price">—</div>
-          <div class="kpi-meta" id="kpiB95Meta">Loading...</div>
-        </div>
-        <div class="kpi-card">
-          <div class="kpi-top">
-            <span class="kpi-label">Cheapest Diesel</span>
-            <span id="kpiDieselDelta"></span>
-          </div>
-          <div class="kpi-value" id="kpiDieselPrice">—</div>
-          <div class="kpi-meta" id="kpiDieselMeta">Loading...</div>
-        </div>
-        <div class="kpi-card">
-          <div class="kpi-top">
-            <span class="kpi-label" id="kpiAvgLabel">Average (95 / E10)</span>
-          </div>
-          <div class="kpi-value" id="kpiAvgPrice">—</div>
-          <div class="kpi-meta" id="kpiAvgMeta">—</div>
-        </div>
-        <div class="kpi-card">
-          <div class="kpi-top">
-            <span class="kpi-label">Last Updated</span>
-            <span class="live-pill">Live</span>
-          </div>
-          <div class="kpi-value kpi-value-sm" id="kpiUpdated">—</div>
-          <div class="kpi-meta" id="kpiUpdatedMeta">—</div>
-        </div>
-      </div>
-
-      <div class="toolbar card">
-        <div class="fuel-pills" id="fuelPills" role="tablist" aria-label="Fuel type">
-          <button class="pill active" data-fuel="bensin_95">95 / E10</button>
-          <button class="pill" data-fuel="bensin_98">98</button>
-          <button class="pill" data-fuel="diesel">Diesel</button>
-          <button class="pill" data-fuel="e85">E85</button>
-          <button class="pill" data-fuel="hvo100">HVO100</button>
-        </div>
-
-        <div class="filters">
-          <select id="brandFilter" aria-label="Brand">
-            <option value="all">All brands</option>
-          </select>
-          <select id="distanceFilter" aria-label="Max distance">
-            <option value="5">≤ 5 km</option>
-            <option value="10">≤ 10 km</option>
-            <option value="15" selected>≤ 15 km</option>
-            <option value="25">≤ 25 km</option>
-          </select>
-          <select id="freshnessFilter" aria-label="Freshness">
-            <option value="all">Any age</option>
-            <option value="fresh">≤ 2 h</option>
-            <option value="today">≤ 24 h</option>
-            <option value="recent">≤ 3 days</option>
-          </select>
-          <input type="number" id="maxPriceFilter" class="input-compact" placeholder="Max kr/l" step="0.1" min="10" max="40" aria-label="Max price" />
-          <label class="toggle-chip">
-            <input type="checkbox" id="favFilter" />
-            <span>★ Favourites</span>
-          </label>
-          <label class="toggle-chip" title="Also show stations without a price for the selected fuel">
-            <input type="checkbox" id="includeNoPrice" />
-            <span>Show unpriced</span>
-          </label>
-          <select id="sortSelect" aria-label="Sort by">
-            <option value="price">Lowest effective kr/l</option>
-            <option value="net_cost">Lowest total incl. driving</option>
-            <option value="distance">Nearest</option>
-            <option value="updated">Most recent</option>
-          </select>
-        </div>
-      </div>
-
-      <div class="split-layout">
-        <div class="card map-card">
-          <div class="map-legend-float">
-            <span class="item"><span class="dot dot-cheap"></span>Cheap</span>
-            <span class="item"><span class="dot dot-mid"></span>Mid</span>
-            <span class="item"><span class="dot dot-high"></span>High</span>
-          </div>
-          <div id="map" class="map-container" aria-label="Interactive station map"></div>
-        </div>
-
-        <div class="card table-card">
-          <div class="card-head">
-            <h2 class="card-title">Stations <span class="count-badge" id="stationCount">0</span></h2>
-            <span class="muted-sm" id="originHint">Distance from Frösakull</span>
-          </div>
-          <div class="table-wrap">
-            <table class="station-table">
-              <thead>
-                <tr>
-                  <th>Station</th>
-                  <th class="num sortable" data-sort="distance" aria-sort="none"><button type="button" class="sort-btn" data-sort="distance">Dist.<span class="sort-ind" aria-hidden="true"></span></button></th>
-                  <th class="num sortable sort-active" data-sort="price" aria-sort="ascending"><button type="button" class="sort-btn" data-sort="price">Eff. kr/l<span class="sort-ind" aria-hidden="true">↑</span></button></th>
-                  <th class="actions-col"></th>
-                </tr>
-              </thead>
-              <tbody id="stationRows">
-                <tr><td colspan="4" class="empty-cell">Loading stations...</td></tr>
-              </tbody>
-            </table>
-          </div>
-        </div>
-      </div>
-
-      <div class="card chain-strip" id="chainStrip">
-        <div class="card-head">
-          <h2 class="card-title">Chain list prices</h2>
-          <span class="muted-sm">Reference baseline · bensinstation.nu</span>
-        </div>
-        <div class="chain-grid" id="chainGrid"></div>
-      </div>
-    </section>
-
-    <!-- MY VEHICLE VIEW -->
-    <section id="view-vehicle" class="view">
-      <div class="card veh-profile-card">
-        <div class="veh-bar-top">
-          <div class="veh-switcher" id="vehSwitcher" aria-label="Saved vehicles"></div>
-          <div class="veh-bar-actions">
-            <button type="button" class="btn btn-primary btn-sm" id="vehAddBtn">+ Add vehicle</button>
-            <button type="button" class="btn btn-ghost btn-sm hidden" id="vehEditBtn">Edit specs</button>
-            <button type="button" class="btn btn-ghost btn-sm hidden" id="vehDeleteBtn" title="Remove selected vehicle">Delete</button>
-          </div>
-        </div>
-        <div id="vehHeaderBody"></div>
-      </div>
-
-      <div id="vehEmptyState" class="card veh-empty hidden">
-        <h2 class="card-title">Personalize Your Fuel Costs</h2>
-        <p class="muted-sm" style="max-width:560px;margin:6px auto 14px">
-          Search 26,000+ European &amp; Swedish car variants (offline CC BY 4.0 catalog) or enter your vehicle manually to unlock tank fill costs, Swedish mil costs, range, historical spend, and detour savings.
-        </p>
-        <div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap">
-          <button type="button" class="btn btn-primary btn-sm" id="vehEmptySearchBtn">Choose from catalog</button>
-          <button type="button" class="btn btn-ghost btn-sm" id="vehEmptyManualBtn">Add manually</button>
-        </div>
-        <div class="plate-lookup-box plate-lookup-centered">
-          <span class="muted-sm">Know your reg. plate? Look up exact specs in a new tab:</span>
-          <form class="plate-lookup-form" data-plate-form>
-            <div class="plate-input-wrap">
-              <span class="plate-s-badge" aria-hidden="true">S</span>
-              <input type="text" maxlength="8" placeholder="ABC 123" autocomplete="off" spellcheck="false" aria-label="Swedish license plate" data-plate-input />
-            </div>
-            <button type="submit" class="btn btn-primary btn-sm" data-plate-site="carinfo">car.info ↗</button>
-            <button type="button" class="btn btn-ghost btn-sm" data-plate-site="biluppgifter">biluppgifter.se ↗</button>
-          </form>
-          <div class="plate-hint hidden" data-plate-error></div>
-        </div>
-      </div>
-
-      <div id="vehDashboardBody" class="hidden">
-        <div class="kpi-grid veh-kpi-grid" id="vehKpis"></div>
-
-        <div class="card" style="margin-bottom:14px">
-          <div class="card-head">
-            <div>
-              <h2 class="card-title">Interactive Cost Controls</h2>
-              <span class="muted-sm">Adjust sliders or values for instant recalculation · Save to keep changes</span>
-            </div>
-            <button type="button" class="btn btn-primary btn-sm" id="vehSaveControlsBtn">Save changes</button>
-          </div>
-          <div class="veh-controls-grid">
-            <label class="field">
-              <div class="veh-field-head">
-                <span>Annual driving distance</span>
-                <span class="muted-sm" id="vehMilReadout">1 500 mil/yr</span>
-              </div>
-              <input type="range" id="vehDistSlider" min="0" max="50000" step="500" value="15000" />
-              <div class="veh-input-unit">
-                <input type="number" id="vehDistInput" min="0" max="200000" step="100" value="15000" />
-                <span>km/yr</span>
-              </div>
-            </label>
-
-            <label class="field">
-              <div class="veh-field-head">
-                <span>Fuel consumption</span>
-                <span class="muted-sm" id="vehConsMilReadout">— L/10km</span>
-              </div>
-              <div class="veh-input-unit">
-                <input type="number" id="vehConsInput" min="0.5" max="35" step="0.05" placeholder="L/100 km" />
-                <span>L/100 km</span>
-              </div>
-              <div class="veh-chip-row" id="vehConsChips"></div>
-            </label>
-
-            <label class="field">
-              <div class="veh-field-head">
-                <span>Fuel price</span>
-                <span class="muted-sm" id="vehPriceSourceLabel">Active estimate</span>
-              </div>
-              <div class="veh-input-unit">
-                <input type="number" id="vehPriceInput" min="5" max="50" step="0.01" placeholder="kr/l" />
-                <span>kr/l</span>
-              </div>
-              <div class="veh-chip-row" id="vehPriceChips"></div>
-            </label>
-
-            <label class="field">
-              <div class="veh-field-head">
-                <span>Tank capacity</span>
-                <span class="muted-sm" id="vehTankSourceLabel">—</span>
-              </div>
-              <div class="veh-input-unit">
-                <input type="number" id="vehTankInput" min="10" max="200" step="0.5" placeholder="Litres" />
-                <span>L</span>
-              </div>
-            </label>
-
-            <label class="field">
-              <div class="veh-field-head">
-                <span>Current fuel level</span>
-                <span class="muted-sm" id="vehLevelReadout">25%</span>
-              </div>
-              <input type="range" id="vehLevelSlider" min="0" max="95" step="5" value="25" />
-              <div class="muted-sm" id="vehRemainReadout">—</div>
-            </label>
-
-            <label class="field">
-              <div class="veh-field-head">
-                <span>Desired refill amount</span>
-                <span class="muted-sm" id="vehFillCostReadout">—</span>
-              </div>
-              <div class="veh-input-unit">
-                <input type="number" id="vehFillInput" min="1" max="200" step="0.5" placeholder="Auto from tank %" />
-                <span>L</span>
-              </div>
-              <div class="veh-chip-row">
-                <button type="button" class="mini-chip" id="vehFillAutoBtn">Auto (to full)</button>
-              </div>
-            </label>
-          </div>
-        </div>
-
-        <div class="history-grid" style="margin-bottom:14px">
-          <div class="card">
-            <div class="card-head">
-              <h2 class="card-title">Savings &amp; Price Benchmarks</h2>
-              <span class="muted-sm" id="vehBenchFuelLabel">—</span>
-            </div>
-            <div id="vehInsightsBody" class="veh-insights-body"></div>
-          </div>
-
-          <div class="card">
-            <div class="card-head">
-              <div>
-                <h2 class="card-title">Is It Worth the Detour?</h2>
-                <span class="muted-sm">Additional round-trip km only (not total distance)</span>
-              </div>
-            </div>
-            <div class="veh-detour-inputs">
-              <label class="field">
-                <span>Price diff (kr/l cheaper)</span>
-                <input type="number" id="detDiff" step="0.05" min="0" max="15" value="0.50" />
-              </label>
-              <label class="field">
-                <span>Extra distance one-way (km)</span>
-                <input type="number" id="detExtraKm" step="0.5" min="0" max="100" value="4.0" />
-              </label>
-              <label class="field">
-                <span>Refill litres</span>
-                <input type="number" id="detLitres" step="1" min="1" max="200" value="45" />
-              </label>
-            </div>
-            <div id="detResultBox" class="veh-detour-result"></div>
-          </div>
-        </div>
-
-        <div class="card hidden" id="vehCompareCard" style="margin-bottom:14px">
-          <div class="card-head">
-            <h2 class="card-title">Saved Vehicle Comparison</h2>
-            <span class="muted-sm">Estimated costs based on each vehicle’s consumption &amp; annual distance</span>
-          </div>
-          <div class="table-wrap">
-            <table class="station-table">
-              <thead>
-                <tr>
-                  <th>Vehicle</th>
-                  <th>Fuel</th>
-                  <th class="num">Consumption</th>
-                  <th class="num">Cost/mil</th>
-                  <th class="num">Annual L</th>
-                  <th class="num">Monthly</th>
-                  <th class="num">Annual</th>
-                </tr>
-              </thead>
-              <tbody id="vehCompareRows"></tbody>
-            </table>
-          </div>
-        </div>
-
-        <div class="card">
-          <details class="veh-specs-details" id="vehSpecsDetails">
-            <summary class="veh-specs-summary">
-              <span>Technical Specifications &amp; Provenance</span>
-              <span class="muted-sm" id="vehSpecsToggleHint">Expand details</span>
-            </summary>
-            <div id="vehSpecsGrid" class="veh-specs-grid"></div>
-            <div id="vehSpecsActions" class="veh-specs-actions"></div>
-          </details>
-          <p class="footnote" id="vehAttribution">
-            Vehicle specifications sourced from cardata.wiki, available under CC BY 4.0. Missing specifications are left blank rather than invented.
-          </p>
-        </div>
-      </div>
-    </section>
-
-    <!-- FUEL LOG VIEW -->
-    <section id="view-log" class="view">
-      <div class="toolbar card">
-        <div class="fuel-pills" id="logPeriodPills">
-          <button class="pill active" data-period="all">All time</button>
-          <button class="pill" data-period="year">This year</button>
-          <button class="pill" data-period="month">This month</button>
-        </div>
-        <div class="filters">
-          <input type="date" id="logStart" aria-label="Start date" />
-          <input type="date" id="logEnd" aria-label="End date" />
-          <button class="btn btn-ghost btn-sm" id="clearSamplesBtn" title="Remove temporary sample fill-ups">Clear samples</button>
-          <a class="btn btn-ghost btn-sm" href="./api/fuel-log/export.csv" download>Export CSV</a>
-          <label class="btn btn-ghost btn-sm" style="cursor:pointer">
-            Import CSV
-            <input type="file" id="importCsvInput" accept=".csv,text/csv" class="hidden" />
-          </label>
-        </div>
-      </div>
-
-      <div id="sampleNotice" class="insight-box hidden" style="margin-bottom:14px">
-        Showing temporary sample fill-ups so you can preview consumption, partial-fill intervals, and spend charts. Click <strong>Clear samples</strong> when you are ready to enter your real numbers.
-      </div>
-
-      <div class="kpi-grid">
-        <div class="kpi-card">
-          <div class="kpi-top"><span class="kpi-label">Avg Consumption</span></div>
-          <div class="kpi-value" id="logKpiCons">—</div>
-          <div class="kpi-meta" id="logKpiConsMeta">Full-tank intervals</div>
-        </div>
-        <div class="kpi-card">
-          <div class="kpi-top"><span class="kpi-label">Cost per mil (10 km)</span></div>
-          <div class="kpi-value" id="logKpiMil">—</div>
-          <div class="kpi-meta" id="logKpiMilMeta">—</div>
-        </div>
-        <div class="kpi-card">
-          <div class="kpi-top"><span class="kpi-label">Distance Driven</span></div>
-          <div class="kpi-value" id="logKpiDist">—</div>
-          <div class="kpi-meta" id="logKpiDistMeta">—</div>
-        </div>
-        <div class="kpi-card">
-          <div class="kpi-top"><span class="kpi-label">Total Spend</span></div>
-          <div class="kpi-value" id="logKpiSpend">—</div>
-          <div class="kpi-meta" id="logKpiSpendMeta">—</div>
-        </div>
-      </div>
-
-      <div id="logAnomalies" class="insight-box hidden" style="margin-bottom:14px;background:var(--high-bg);color:var(--high)"></div>
-
-      <div class="card" style="margin-bottom:14px">
-        <div class="card-head">
-          <h2 class="card-title">Quick Log Fill-up</h2>
-          <span class="muted-sm">Enter any 2 of Litres, Eff. Price/L, or Total Paid — the 3rd fills automatically</span>
-        </div>
-        <div id="scanPhotoBar" class="scan-bar hidden">
-          <div class="scan-actions">
-            <input type="file" id="scanPhotosInput" accept="image/*" multiple class="hidden" />
-            <button type="button" id="scanPhotosBtn" class="btn btn-ghost btn-sm scan-btn">
-              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"></path>
-                <circle cx="12" cy="13" r="4"></circle>
-              </svg>
-              <span id="scanPhotosBtnText">Scan photo(s)</span>
-            </button>
-            <span class="muted-sm scan-hint">Pump display, receipt, app screenshot, or dashboard (up to 2)</span>
-          </div>
-          <div id="scanThumbsWrap" class="scan-thumbs-wrap hidden">
-            <div id="scanThumbs" class="scan-thumbs"></div>
-            <button type="button" id="scanClearBtn" class="btn btn-ghost btn-sm">Clear</button>
-          </div>
-          <div id="scanStatus" class="scan-status hidden" role="status" aria-live="polite"></div>
-        </div>
-        <form id="fuelLogForm" class="form-grid">
-          <label class="field"><span>Date & time</span><input type="datetime-local" id="flDate" required /></label>
-          <label class="field"><span>Station</span><input type="text" id="flStation" placeholder="e.g. INGO · Olofdalsvägen" required /></label>
-          <label class="field"><span>Fuel type</span>
-            <select id="flFuel">
-              <option value="bensin_95">Petrol 95 / E10</option>
-              <option value="bensin_98">Petrol 98</option>
-              <option value="diesel">Diesel</option>
-              <option value="e85">E85</option>
-              <option value="hvo100">HVO100</option>
-            </select>
-          </label>
-          <label class="field"><span>Odometer (km)</span><input type="number" id="flOdo" step="1" min="0" placeholder="85000" /></label>
-          <label class="field"><span>Litres</span><input type="number" id="flLitres" step="0.01" min="0" placeholder="50.00" /></label>
-          <label class="field"><span>Eff. Price (kr/l)</span><input type="number" id="flPrice" step="0.001" min="0" placeholder="18.09" /></label>
-          <label class="field"><span>Total Paid (SEK)</span><input type="number" id="flTotal" step="0.01" min="0" placeholder="904.50" /></label>
-          <label class="field"><span>Discount (SEK)</span><input type="number" id="flDisc" step="0.01" min="0" value="0" /></label>
-          <label class="field"><span>Notes</span><input type="text" id="flNotes" placeholder="Optional note" /></label>
-          <div style="display:flex;align-items:flex-end;gap:10px;flex-wrap:wrap">
-            <label class="toggle-chip"><input type="checkbox" id="flFull" checked /><span>Full tank</span></label>
-            <label class="toggle-chip"><input type="checkbox" id="flMissed" /><span>Missed prev.</span></label>
-          </div>
-          <div style="display:flex;align-items:flex-end;gap:6px">
-            <button type="submit" id="flSubmitBtn" class="btn btn-primary btn-sm" style="flex:1">Save fill-up</button>
-            <button type="button" id="flCancelEditBtn" class="btn btn-ghost btn-sm hidden">Cancel</button>
-          </div>
-        </form>
-        <details style="margin-top:10px">
-          <summary class="muted-sm" style="cursor:pointer;font-weight:600">Paste receipt text (INGO / St1 / Preem)</summary>
-          <div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap">
-            <textarea id="receiptPasteInput" rows="2" placeholder="Paste e.g.: 2026.12.21 17:11 INGO 38,6 L × 18,14 SEK 700,20 SEK" style="flex:1;min-width:min(220px,100%);border-radius:10px;border:1px solid var(--border);background:var(--surface);color:var(--text);padding:7px 10px;font:inherit;font-size:12px"></textarea>
-            <button type="button" id="parseReceiptBtn" class="btn btn-ghost btn-sm">Auto-fill</button>
-          </div>
-        </details>
-      </div>
-
-      <div class="card" style="margin-bottom:14px">
-        <div class="card-head">
-          <h2 class="card-title">Your Price vs. Halmstad Average</h2>
-          <span class="muted-sm">Actual paid (kr/l) vs recorded local benchmark</span>
-        </div>
-        <div class="chart-box" style="height:220px"><canvas id="logPriceCmpChart"></canvas></div>
-      </div>
-
-      <div class="history-grid" style="margin-bottom:14px">
-        <div class="card">
-          <div class="card-head">
-            <h2 class="card-title">Monthly Spend & Distance</h2>
-            <span class="muted-sm" id="logAnnualEst">—</span>
-          </div>
-          <div class="chart-box"><canvas id="logSpendChart"></canvas></div>
-        </div>
-        <div class="card">
-          <div class="card-head">
-            <h2 class="card-title">Consumption Trend</h2>
-            <span class="muted-sm">L/10km (full-tank spans)</span>
-          </div>
-          <div class="chart-box"><canvas id="logConsChart"></canvas></div>
-        </div>
-      </div>
-
-      <div class="card" style="margin-bottom:14px">
-        <div class="card-head">
-          <h2 class="card-title">Spending by Brand</h2>
-          <span class="muted-sm" id="logDiscountSummary">—</span>
-        </div>
-        <div class="chain-grid" id="logBrandGrid"></div>
-      </div>
-
-      <div class="card">
-        <div class="card-head">
-          <h2 class="card-title">Fill-up History <span class="count-badge" id="logCount">0</span></h2>
-        </div>
-        <div class="table-wrap">
-          <table class="station-table">
-            <thead>
-              <tr>
-                <th>Date</th>
-                <th>Station</th>
-                <th class="num">Odo</th>
-                <th class="num">Litres</th>
-                <th class="num">kr/l</th>
-                <th class="num">Total</th>
-                <th class="num">L/10km</th>
-                <th class="actions-col"></th>
-              </tr>
-            </thead>
-            <tbody id="logRows"></tbody>
-          </table>
-        </div>
-      </div>
-    </section>
-
-    <!-- DISCOUNTS VIEW -->
-    <section id="view-discounts" class="view">
-      <div class="settings-split" style="margin-bottom:12px">
-        <div class="card">
-          <div class="card-head">
-            <h2 class="card-title">Active Memberships & Cards</h2>
-            <span class="muted-sm" id="fillLitresHint">—</span>
-          </div>
-          <form id="discountProfileForm" class="form-stack">
-            <div class="two-col">
-              <label class="toggle-chip"><input type="checkbox" id="memPreem" /><span>Preem Medlem</span></label>
-              <label class="toggle-chip"><input type="checkbox" id="memCircleK" /><span>Circle K EXTRA</span></label>
-              <label class="toggle-chip"><input type="checkbox" id="memOK" /><span>OKQ8 Member</span></label>
-              <label class="toggle-chip"><input type="checkbox" id="memSt1" /><span>St1 Mobility</span></label>
-              <label class="toggle-chip"><input type="checkbox" id="cardPreemMC" /><span>Preem Mastercard</span></label>
-              <label class="toggle-chip"><input type="checkbox" id="cardCarPay" /><span>CarPay / Volvokort</span></label>
-              <label class="toggle-chip"><input type="checkbox" id="cardQstar" /><span>Qstar Smartkort</span></label>
-              <label class="toggle-chip"><input type="checkbox" id="inclCashback" /><span>Rank with annual cashback</span></label>
-            </div>
-            <div class="three-col">
-              <label class="field"><span>Current tank level (%)</span><input type="number" id="profFuelLvl" min="0" max="95" step="5" /></label>
-              <label class="field"><span>INGO free litres (manual)</span><input type="number" id="profIngoFree" min="0" max="500" step="0.5" /></label>
-              <label class="field"><span>Tanka bonus (manual SEK)</span><input type="number" id="profTankaBonus" min="0" max="5000" step="1" /></label>
-            </div>
-            <div class="three-col">
-              <label class="field"><span>Circle K visits (manual, 90d)</span><input type="number" id="profCkVisits" min="0" max="200" /></label>
-              <label class="field"><span>CK welcome fills left (manual)</span><input type="number" id="profCkWelcome" min="0" max="3" /></label>
-              <label class="field"><span>CK joined date</span><input type="date" id="profCkDate" /></label>
-            </div>
-            <button type="submit" class="btn btn-primary btn-sm">Save discount profile</button>
-          </form>
-        </div>
-
-        <div class="card">
-          <div class="card-head">
-            <h2 class="card-title">Add Personal Discount / Campaign</h2>
-          </div>
-          <form id="addRuleForm" class="form-stack">
-            <div class="two-col">
-              <label class="field"><span>Brand</span>
-                <select id="ruleBrand">
-                  <option>Preem</option><option>Circle K</option><option>OKQ8</option>
-                  <option>INGO</option><option>Tanka</option><option>St1</option><option>Qstar</option><option>All</option>
-                </select>
-              </label>
-              <label class="field"><span>Amount (kr/l)</span><input type="number" id="ruleAmt" step="0.01" min="0.01" max="10" required /></label>
-            </div>
-            <label class="field"><span>Campaign / Offer name</span><input type="text" id="ruleName" placeholder="e.g. App coupon 0.40 kr/l" required /></label>
-            <div class="two-col">
-              <label class="field"><span>Start date</span><input type="date" id="ruleStart" /></label>
-              <label class="field"><span>End date</span><input type="date" id="ruleEnd" /></label>
-            </div>
-            <div class="two-col">
-              <label class="field"><span>Station type</span>
-                <select id="ruleType"><option value="all">All</option><option value="staffed">Staffed</option><option value="unmanned">Unmanned</option></select>
-              </label>
-              <label class="field"><span>Stacking</span>
-                <select id="ruleStack"><option value="highest_only">Best only (no double-count)</option><option value="stackable">Stackable</option></select>
-              </label>
-            </div>
-            <button type="submit" class="btn btn-primary btn-sm">Add discount rule</button>
-          </form>
-        </div>
-      </div>
-
-      <div class="card">
-        <div class="card-head">
-          <h2 class="card-title">Discount Rules & Official Sources</h2>
-          <button class="btn btn-ghost btn-sm" id="verifySourcesBtn">Check official pages now</button>
-        </div>
-        <div class="table-wrap">
-          <table class="station-table">
-            <thead>
-              <tr>
-                <th>Rule</th>
-                <th>Brand</th>
-                <th class="num">kr/l</th>
-                <th>Validity / Type</th>
-                <th>Status</th>
-                <th class="actions-col"></th>
-              </tr>
-            </thead>
-            <tbody id="discountRulesRows"></tbody>
-          </table>
-        </div>
-      </div>
-    </section>
-
-    <!-- HISTORY VIEW -->
-    <section id="view-history" class="view">
-      <div class="toolbar card">
-        <div class="fuel-pills" id="historyFuelPills">
-          <button class="pill active" data-fuel="bensin_95">95 / E10</button>
-          <button class="pill" data-fuel="bensin_98">98</button>
-          <button class="pill" data-fuel="diesel">Diesel</button>
-          <button class="pill" data-fuel="e85">E85</button>
-          <button class="pill" data-fuel="hvo100">HVO100</button>
-        </div>
-        <div class="filters hist-controls">
-          <div class="fuel-pills range-pills" id="historyRangePills">
-            <button class="pill" data-range="30d">30D</button>
-            <button class="pill" data-range="90d">90D</button>
-            <button class="pill active" data-range="1y">1Y</button>
-            <button class="pill" data-range="3y">3Y</button>
-            <button class="pill" data-range="5y">5Y</button>
-            <button class="pill" data-range="all">ALL</button>
-          </div>
-          <button type="button" class="toggle-chip active" id="histToggleEvents" title="Show event markers and tax-cut bands">Events</button>
-          <button type="button" class="toggle-chip active" id="histToggleFillups" title="Overlay your personal fill-up pump prices">My Fill-ups</button>
-          <button type="button" class="toggle-chip" id="histToggleTax" title="Show fuel vs. tax wedge chart (95 &amp; Diesel)">Tax Wedge</button>
-          <button type="button" class="btn btn-sm btn-ghost" id="histSyncBtn" title="Refresh historical benchmarks now">Sync</button>
-        </div>
-      </div>
-
-      <div class="kpi-grid" id="historyKpis"></div>
-
-      <div id="historyCaveats" class="caveat-bar hidden"></div>
-
-      <div class="card hist-main-card">
-        <div class="card-head">
-          <div>
-            <h2 class="card-title">Price History &amp; Context</h2>
-            <span class="muted-sm" id="historyMeta">Loading historical series…</span>
-          </div>
-          <div class="hist-cat-filters" id="histCategoryFilters">
-            <button type="button" class="cat-chip active" data-cat="swedish_policy"><span class="cat-dot cat-swedish_policy"></span>SE Policy</button>
-            <button type="button" class="cat-chip active" data-cat="geopolitics"><span class="cat-dot cat-geopolitics"></span>Geopolitics</button>
-            <button type="button" class="cat-chip active" data-cat="oil_opec"><span class="cat-dot cat-oil_opec"></span>Oil / OPEC</button>
-            <button type="button" class="cat-chip active" data-cat="macro_fx"><span class="cat-dot cat-macro_fx"></span>Macro / FX</button>
-            <button type="button" class="cat-chip active" data-cat="detected_move"><span class="cat-dot cat-detected_move"></span>Detected</button>
-          </div>
-        </div>
-        <div class="chart-box hist-chart-box">
-          <canvas id="historyChart"></canvas>
-        </div>
-
-        <div id="histEventChips" class="hist-event-chips"></div>
-        <div id="histEventDetail" class="hist-event-detail hidden"></div>
-
-        <p class="footnote" id="historyAttribution">
-          EU Weekly Oil Bulletin, European Commission; compiled by fuel-prices.eu (CC BY 4.0). Daily B2B reference: OKQ8 Företag (incl. VAT).
-        </p>
-      </div>
-
-      <div class="card hidden" id="histTaxCard">
-        <div class="card-head">
-          <h2 class="card-title">Fuel vs. Tax Wedge (EU Weekly Oil Bulletin)</h2>
-          <span class="muted-sm" id="histTaxMeta">—</span>
-        </div>
-        <div class="chart-box" style="height:220px">
-          <canvas id="histTaxChart"></canvas>
-        </div>
-        <p class="footnote">Breaks down Swedish consumer pump average into net-of-tax fuel/margin vs. total tax wedge (CO₂, energy tax &amp; VAT) in kr/l.</p>
-      </div>
-
-      <div class="history-grid">
-        <div class="card">
-          <div class="card-head">
-            <div>
-              <h2 class="card-title">Weekday Timing Pattern</h2>
-              <span class="muted-sm" id="weekdayMeta">—</span>
-            </div>
-            <div class="filters">
-              <select id="weekdayPeriod" class="compact-select">
-                <option value="1y">Last 1Y</option>
-                <option value="3y" selected>Last 3Y</option>
-                <option value="5y">Last 5Y</option>
-                <option value="all">All (2008+)</option>
-              </select>
-              <select id="weekdaySource" class="compact-select">
-                <option value="okq8_b2b" selected>OKQ8 list</option>
-                <option value="local_pump">Local pump</option>
-              </select>
-            </div>
-          </div>
-          <div class="chart-box" style="height:230px">
-            <canvas id="weekdayChart"></canvas>
-          </div>
-          <div class="insight-box" id="cheapestDayBox">—</div>
-        </div>
-
-        <div class="card">
-          <div class="card-head">
-            <div>
-              <h2 class="card-title">Monthly Seasonality</h2>
-              <span class="muted-sm" id="seasonalityMeta">—</span>
-            </div>
-          </div>
-          <div class="chart-box" style="height:230px">
-            <canvas id="seasonalityChart"></canvas>
-          </div>
-          <div class="insight-box" id="seasonalityBox">—</div>
-        </div>
-      </div>
-
-      <div class="card">
-        <div class="card-head">
-          <h2 class="card-title">Period Changes</h2>
-          <span class="muted-sm" id="periodTableMeta">—</span>
-        </div>
-        <div class="table-wrap">
-          <table class="station-table">
-            <thead>
-              <tr>
-                <th>Period</th>
-                <th>Start</th>
-                <th>Latest</th>
-                <th>Change</th>
-                <th>Range (Min–Max)</th>
-              </tr>
-            </thead>
-            <tbody id="historyPeriodRows"></tbody>
-          </table>
-        </div>
-      </div>
-    </section>
-
-    <!-- SAVINGS VIEW -->
-    <section id="view-savings" class="view">
-      <div class="card savings-controls">
-        <div class="card-head">
-          <h2 class="card-title">Net Savings Calculator (incl. Detour)</h2>
-          <span class="muted-sm">Calculates whether driving farther for a cheaper price actually pays off</span>
-        </div>
-        <div class="form-grid">
-          <label class="field">
-            <span>Fuel type</span>
-            <select id="savFuel">
-              <option value="bensin_95">Petrol 95 / E10</option>
-              <option value="bensin_98">Petrol 98</option>
-              <option value="diesel">Diesel</option>
-              <option value="e85">E85</option>
-              <option value="hvo100">HVO100</option>
-            </select>
-          </label>
-          <label class="field">
-            <span>Tank size (litres)</span>
-            <input type="number" id="savTank" value="60" min="10" max="150" step="1" />
-          </label>
-          <label class="field">
-            <span>Consumption (L/10km)</span>
-            <div style="display:flex;gap:6px">
-              <input type="number" id="savCons" value="0.75" min="0.2" max="2.5" step="0.01" />
-              <button type="button" id="useMeasuredBtn" class="btn btn-ghost btn-sm" title="Use measured Fuel Log average">Actual</button>
-            </div>
-          </label>
-          <label class="field">
-            <span>Starting location</span>
-            <select id="savOriginPreset">
-              <option value="56.6525,12.7422,Frösakull">Frösakull</option>
-              <option value="56.6745,12.8578,Halmstad centrum">Halmstad centre</option>
-              <option value="56.6476,12.7289,Tylösand">Tylösand</option>
-              <option value="56.5120,13.0440,Laholm">Laholm</option>
-            </select>
-          </label>
-        </div>
-      </div>
-
-      <div class="kpi-grid savings-kpis" id="savingsKpis"></div>
-
-      <div class="card">
-        <div class="card-head">
-          <h2 class="card-title">Ranked by Total Cost</h2>
-        </div>
-        <div class="table-wrap">
-          <table class="station-table">
-            <thead>
-              <tr>
-                <th>Station</th>
-                <th class="num">Total dist.</th>
-                <th class="num">Extra RT detour</th>
-                <th class="num">Eff. kr/l</th>
-                <th class="num">Drive cost</th>
-                <th class="num">Total cost</th>
-                <th class="num">Net vs nearest</th>
-              </tr>
-            </thead>
-            <tbody id="savingsRows"></tbody>
-          </table>
-        </div>
-      </div>
-
-      <div class="card" style="margin-top:14px">
-        <div class="card-head">
-          <h2 class="card-title">Route Corridor Lookup</h2>
-          <span class="muted-sm">Find cheapest stops along a drive (uses 2–3 HERE calls on demand)</span>
-        </div>
-        <form id="corridorForm" class="inline-form">
-          <input type="text" id="corrFrom" value="Halmstad" placeholder="From" required />
-          <input type="text" id="corrTo" value="Trollhättan" placeholder="To" required />
-          <button type="submit" class="btn btn-primary btn-sm">Find stops</button>
-        </form>
-        <div id="corridorMeta" class="muted-sm" style="margin-bottom:8px"></div>
-        <div id="corridorResults" class="chain-grid"></div>
-      </div>
-    </section>
-
-    <!-- ALERTS VIEW -->
-    <section id="view-alerts" class="view">
-      <div class="settings-split">
-        <div class="card">
-          <div class="card-head">
-            <h2 class="card-title">Price Drop Alerts</h2>
-          </div>
-          <form id="alertForm" class="inline-form">
-            <select id="alertFuel">
-              <option value="bensin_95">95 / E10</option>
-              <option value="diesel">Diesel</option>
-              <option value="e85">E85</option>
-              <option value="hvo100">HVO100</option>
-            </select>
-            <select id="alertType">
-              <option value="drop_1d">1-day drop (kr/l)</option>
-              <option value="drop_nd">Multi-day drop (kr/l)</option>
-              <option value="threshold">Below price (kr/l)</option>
-            </select>
-            <input type="number" id="alertThreshold" class="hidden" placeholder="Target (kr/l)" step="0.05" min="10" max="40" />
-            <input type="number" id="alertDrop" placeholder="Drop (kr/l)" step="0.05" min="0.05" max="10" value="0.30" />
-            <input type="number" id="alertDays" class="hidden" placeholder="Days" step="1" min="2" max="14" value="3" style="width:74px" />
-            <button type="submit" class="btn btn-primary btn-sm">Add alert</button>
-          </form>
-          <div class="muted-sm" style="margin:6px 0 10px">
-            1-day drop compares cheapest local station vs yesterday’s average. Multi-day drop compares vs the highest daily average over the last N days (24h cooldown).
-          </div>
-          <div id="alertsList" class="alerts-list"></div>
-        </div>
-
-        <div class="card">
-          <div class="card-head">
-            <h2 class="card-title">Recent Alert Activity</h2>
-          </div>
-          <div id="alertEventsList" class="alerts-list"></div>
-        </div>
-      </div>
-    </section>
-
-    <!-- SETTINGS & DATA SOURCES VIEW (opened via cogwheel icon) -->
-    <section id="view-settings" class="view">
-      <div class="card" style="margin-bottom:16px">
-        <div class="card-head">
-          <h2 class="card-title">Vehicle, Origin &amp; Notification Settings</h2>
-        </div>
-        <form id="settingsForm" class="form-stack">
-          <div class="two-col">
-            <label class="field">
-              <span>Origin label</span>
-              <input type="text" id="setOriginLabel" />
-            </label>
-            <div class="two-col">
-              <label class="field">
-                <span>Latitude</span>
-                <input type="number" id="setOriginLat" step="0.0001" />
-              </label>
-              <label class="field">
-                <span>Longitude</span>
-                <input type="number" id="setOriginLon" step="0.0001" />
-              </label>
-            </div>
-          </div>
-          <div class="two-col">
-            <label class="field">
-              <span>Tank size (L)</span>
-              <input type="number" id="setTank" step="1" />
-            </label>
-            <label class="field">
-              <span>Consumption (L/10km)</span>
-              <input type="number" id="setCons" step="0.01" />
-            </label>
-          </div>
-          <div class="two-col">
-            <div class="field">
-              <span>Telegram Alerts (via Infisical env vars)</span>
-              <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:34px;flex-wrap:wrap">
-                <span class="muted-sm" id="telegramStatus">Not configured</span>
-                <button type="button" class="btn btn-ghost btn-sm" id="testTelegramBtn">Test Telegram</button>
-              </div>
-            </div>
-            <label class="field">
-              <span>Alert Webhook URL (optional HTTPS: ntfy / Discord / JSON)</span>
-              <span class="muted-sm" id="webhookStatus">Not configured</span>
-              <div style="display:flex;gap:8px;flex-wrap:wrap">
-                <input type="text" id="setWebhook" placeholder="Enter new HTTPS URL to update" style="flex:1;min-width:0" autocomplete="off" />
-                <button type="button" class="btn btn-ghost btn-sm hidden" id="clearWebhookBtn">Clear</button>
-                <button type="button" class="btn btn-ghost btn-sm" id="testWebhookBtn">Test</button>
-              </div>
-            </label>
-          </div>
-          <div style="display:flex;gap:8px;flex-wrap:wrap">
-            <button type="submit" class="btn btn-primary btn-sm">Save settings</button>
-            <a class="btn btn-ghost btn-sm" href="./api/backup/db" download>Download DB backup</a>
-          </div>
-        </form>
-      </div>
-
-      <h3 class="section-subhead" style="margin:4px 0 10px;font-size:13px;font-weight:600;color:var(--text-muted);text-transform:uppercase;letter-spacing:0.04em">Data Sources &amp; API Quotas</h3>
-      <div class="providers-grid" id="providersGrid"></div>
-    </section>
-  </main>
+    <div class="mobile-overlay-foot">
+      <span class="muted-sm">SEK · km / mil</span>
+      <span class="muted-sm" id="mobileOriginLabel">Frösakull</span>
+    </div>
+  </div>
 
   <!-- STATION DETAIL DRAWER -->
   <div id="drawerBackdrop" class="drawer-backdrop hidden"></div>
@@ -1010,30 +1347,15 @@
         <div id="vmSearchResults" class="vm-results hidden"></div>
 
         <div class="vm-cascade">
-          <label class="field">
-            <span>Make</span>
-            <select id="vmMake"><option value="">Select make…</option></select>
-          </label>
-          <label class="field">
-            <span>Model</span>
-            <select id="vmModel" disabled><option value="">Select model…</option></select>
-          </label>
-          <label class="field">
-            <span>Model year</span>
-            <select id="vmYear" disabled><option value="">Any year</option></select>
-          </label>
-          <label class="field">
-            <span>Fuel / powertrain</span>
+          <label class="field"><span>Make</span><select id="vmMake"><option value="">Select make…</option></select></label>
+          <label class="field"><span>Model</span><select id="vmModel" disabled><option value="">Select model…</option></select></label>
+          <label class="field"><span>Model year</span><select id="vmYear" disabled><option value="">Any year</option></select></label>
+          <label class="field"><span>Fuel / powertrain</span>
             <select id="vmFuelFilter" disabled>
-              <option value="all">All types</option>
-              <option value="petrol">Petrol</option>
-              <option value="diesel">Diesel</option>
-              <option value="hybrid_petrol">Petrol Hybrid</option>
-              <option value="hybrid_diesel">Diesel Hybrid</option>
-              <option value="phev_petrol">PHEV (Petrol)</option>
-              <option value="e85">E85 / Flexifuel</option>
-              <option value="biogas">Biogas / CNG</option>
-              <option value="electric">Electric (BEV)</option>
+              <option value="all">All types</option><option value="petrol">Petrol</option><option value="diesel">Diesel</option>
+              <option value="hybrid_petrol">Petrol Hybrid</option><option value="hybrid_diesel">Diesel Hybrid</option>
+              <option value="phev_petrol">PHEV (Petrol)</option><option value="e85">E85 / Flexifuel</option>
+              <option value="biogas">Biogas / CNG</option><option value="electric">Electric (BEV)</option>
             </select>
           </label>
         </div>
@@ -1048,15 +1370,10 @@
           <label class="field"><span>Nickname (optional)</span><input type="text" id="vmNickname" placeholder="e.g. Family V60" /></label>
           <label class="field"><span>Fuel type</span>
             <select id="vmFuelType">
-              <option value="petrol">Petrol</option>
-              <option value="diesel">Diesel</option>
-              <option value="hybrid_petrol">Petrol Hybrid</option>
-              <option value="hybrid_diesel">Diesel Hybrid</option>
-              <option value="phev_petrol">Plug-in Hybrid (Petrol)</option>
-              <option value="phev_diesel">Plug-in Hybrid (Diesel)</option>
-              <option value="e85">E85 / Flexifuel</option>
-              <option value="biogas">Biogas / CNG</option>
-              <option value="electric">Electric (BEV)</option>
+              <option value="petrol">Petrol</option><option value="diesel">Diesel</option>
+              <option value="hybrid_petrol">Petrol Hybrid</option><option value="hybrid_diesel">Diesel Hybrid</option>
+              <option value="phev_petrol">Plug-in Hybrid (Petrol)</option><option value="phev_diesel">Plug-in Hybrid (Diesel)</option>
+              <option value="e85">E85 / Flexifuel</option><option value="biogas">Biogas / CNG</option><option value="electric">Electric (BEV)</option>
             </select>
           </label>
         </div>
@@ -1084,6 +1401,25 @@
           <label class="field"><span>CO₂ (g/km)</span><input type="number" id="vmManCo2" step="1" min="0" max="800" /></label>
           <label class="field"><span>Power (hp)</span><input type="number" id="vmManHp" step="1" min="15" max="2000" /></label>
         </div>
+        <div style="border-top:1px solid var(--border);padding-top:10px;margin-top:4px;font-size:11.5px;font-weight:700;color:var(--text-muted);text-transform:uppercase;letter-spacing:0.04em">Ownership Profile (for TCO &amp; Depreciation)</div>
+        <div class="two-col">
+          <label class="field"><span>Ownership type</span>
+            <select id="vmOwnershipType">
+              <option value="owned">Owned / Financed</option>
+              <option value="leased">Leased</option>
+              <option value="company">Company car</option>
+            </select>
+          </label>
+          <label class="field"><span>Current odometer (km)</span><input type="number" id="vmOdometer" step="10" min="0" max="2000000" placeholder="e.g. 282200" /></label>
+        </div>
+        <div class="two-col">
+          <label class="field"><span>Purchase date</span><input type="date" id="vmPurchaseDate" /></label>
+          <label class="field"><span>Purchase price (SEK)</span><input type="number" id="vmPurchasePrice" step="500" min="0" max="20000000" /></label>
+        </div>
+        <div class="two-col">
+          <label class="field"><span>Est. current value (SEK)</span><input type="number" id="vmEstValue" step="500" min="0" max="20000000" /></label>
+          <label class="field"><span>Monthly lease (if leased)</span><input type="number" id="vmMonthlyLease" step="50" min="0" max="100000" /></label>
+        </div>
         <label class="field"><span>Notes</span><input type="text" id="vmManNotes" placeholder="Optional notes" /></label>
         <div style="display:flex;gap:8px;justify-content:flex-end">
           <button type="button" class="btn btn-ghost btn-sm" id="vmCancelBtn">Cancel</button>
@@ -1093,9 +1429,20 @@
     </div>
   </aside>
 
+  <!-- REUSABLE OWNERSHIP DRAWER MODAL (Expense / Maintenance / Insurance / Reminder / Budget / Category) -->
+  <div id="ownModalBackdrop" class="drawer-backdrop hidden"></div>
+  <aside id="ownModal" class="drawer veh-modal hidden" role="dialog" aria-modal="true" aria-labelledby="ownModalTitle">
+    <div class="drawer-head">
+      <h2 class="card-title" id="ownModalTitle" style="font-size:15px">Modal</h2>
+      <button type="button" class="icon-btn" id="ownModalClose" aria-label="Close">✕</button>
+    </div>
+    <div class="drawer-body" id="ownModalBody"></div>
+  </aside>
+
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js" crossorigin=""></script>
   <script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-annotation@3.1.0/dist/chartjs-plugin-annotation.min.js" crossorigin=""></script>
-  <script src="./static/app.js?v=13"></script>
+  <script src="./static/app.js?v=14"></script>
+  <script src="./static/ownership.js?v=1"></script>
 </body>
 </html>
