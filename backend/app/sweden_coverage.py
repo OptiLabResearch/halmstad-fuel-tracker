@@ -46,7 +46,7 @@ SWEDEN_HERE_TILES: list[tuple[str, float, float, float, float]] = [
 
 DEFAULT_DATA_SOURCE_SETTINGS: dict[str, Any] = {
     "here_daily_limit": 25,
-    "here_monthly_limit": 450,
+    "here_monthly_limit": 500,
     "google_daily_limit": 30,
     "google_monthly_limit": 800,
     "tomtom_monthly_limit": 200,
@@ -655,8 +655,8 @@ class SwedenCoverageDB:
             by_fuel_chain[cr["fuel_type"]].append(float(cr["price_sek"]))
 
         for fkey in SWEDISH_FUEL_DISPLAY:
-            eu = self.db.get_benchmark_series(fkey, source="eu_wob_d1")
-            ok = self.db.get_benchmark_series(fkey, source="okq8_b2b")
+            eu = self.db.get_benchmark_series(fkey, source="eu_wob_d1", latest=2)
+            ok = self.db.get_benchmark_series(fkey, source="okq8_b2b", latest=2)
             latest_eu = eu[-1] if eu else None
             prev_eu = eu[-2] if len(eu) >= 2 else None
             latest_ok = ok[-1] if ok else None
@@ -749,10 +749,16 @@ class SwedenCoverageDB:
         with self.db._conn() as conn:
             price_rows = conn.execute(
                 f"""
+                WITH ranked AS (
+                    SELECT *, ROW_NUMBER() OVER (
+                        PARTITION BY se_station_id ORDER BY COALESCE(source_updated_at, fetched_at) DESC, provider
+                    ) AS rank
+                    FROM se_station_prices WHERE fuel_type = ? AND is_suspect = 0
+                )
                 SELECT s.{group_col} AS gcode, p.se_station_id, p.price_sek, p.source_updated_at, p.fetched_at
                 FROM se_stations s
-                JOIN se_station_prices p ON p.se_station_id = s.id
-                WHERE p.fuel_type = ? AND p.is_suspect = 0 AND s.{group_col} IS NOT NULL
+                JOIN ranked p ON p.se_station_id = s.id
+                WHERE p.rank = 1 AND s.{group_col} IS NOT NULL
                 """,
                 (fuel_type,),
             ).fetchall()

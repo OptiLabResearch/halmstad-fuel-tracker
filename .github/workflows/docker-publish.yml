@@ -48,7 +48,8 @@ jobs:
           node-version: "22"
 
       - name: Check frontend JavaScript syntax
-        run: node --check frontend/app.js
+        run: |
+          for script in frontend/*.js; do node --check "$script" || exit; done
 
   docker:
     name: Build & Publish (AMD64 + ARM64)

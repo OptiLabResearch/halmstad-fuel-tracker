@@ -72,6 +72,7 @@
         await loadSwedenStations();
       }
     } catch (err) {
+      document.getElementById("seCoverageMeta").textContent = "Sweden coverage unavailable. Switch tabs to retry.";
       showToast(`Sweden data error: ${err.message}`);
     }
   }
@@ -294,7 +295,6 @@
       document.getElementById("dsHereMonthly").value = cfg.here_monthly_limit ?? 450;
       document.getElementById("dsGoogleMonthly").value = cfg.google_monthly_limit ?? 800;
       document.getElementById("dsTtlHours").value = cfg.region_refresh_ttl_hours ?? 6;
-      document.getElementById("dsDailySweep").checked = !!cfg.sweden_daily_sweep_enabled;
     } catch (err) {
       showToast(`Failed to load API budgets: ${err.message}`);
     }
@@ -377,7 +377,6 @@
             here_monthly_limit: Number(document.getElementById("dsHereMonthly").value),
             google_monthly_limit: Number(document.getElementById("dsGoogleMonthly").value),
             region_refresh_ttl_hours: Number(document.getElementById("dsTtlHours").value),
-            sweden_daily_sweep_enabled: document.getElementById("dsDailySweep").checked,
           }),
         });
         showToast("API budgets saved");

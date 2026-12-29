@@ -1245,3 +1245,17 @@ select:focus, input:focus, textarea:focus { border-color: var(--accent); outline
   .plate-input-wrap { flex: 1 1 120px; }
   .plate-input-wrap input { width: 100%; min-width: 0; }
 }
+
+.station-name-btn {
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  padding: 0;
+  text-align: left;
+  cursor: pointer;
+}
+.station-name-btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}

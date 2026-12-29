@@ -16,6 +16,7 @@ RUN pip install --no-cache-dir -r /app/backend/requirements.txt
 
 COPY backend /app/backend
 COPY frontend /app/frontend
+COPY LICENSE THIRD_PARTY_NOTICES.md /app/
 
 RUN mkdir -p /app/data \
     && useradd -m -u 1000 -s /usr/sbin/nologin appuser \
@@ -26,6 +27,6 @@ USER appuser
 EXPOSE 8792
 
 HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
-  CMD python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8792/api/health', timeout=3)" || exit 1
+  CMD python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8792/api/health/ready', timeout=3)" || exit 1
 
-CMD ["uvicorn", "app.main:app", "--app-dir", "/app/backend", "--host", "0.0.0.0", "--port", "8792"]
+CMD ["uvicorn", "app.main:app", "--app-dir", "/app/backend", "--host", "0.0.0.0", "--port", "8792", "--no-access-log"]

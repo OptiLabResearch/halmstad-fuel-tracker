@@ -441,7 +441,7 @@
 
     document.getElementById("ownKpiGrid").innerHTML = `
       <div class="kpi-card">
-        <div class="kpi-top"><span class="kpi-label">Actual Cash Expenses</span><span class="cost-pill cost-pill-actual">Actual</span></div>
+        <div class="kpi-top"><span class="kpi-label">Operating Cash Expenses</span><span class="cost-pill cost-pill-actual">Actual</span></div>
         <div class="kpi-value">${fmtKr(s.actual_cash_expenses_sek)}</div>
         <div class="kpi-meta">${d.expense_count} entries · ${fmtKr(s.monthly_cash_sek)}/mo avg</div>
       </div>
@@ -464,7 +464,7 @@
 
     document.getElementById("ownDistanceNotice").innerHTML = `
       <strong>${esc(d.range.label)}</strong> (${d.range.start_date} → ${d.range.end_date}) · ${esc(dist.note)}
-      ${s.loan_principal_excluded_sek > 0 ? ` · <em>${fmtKr(s.loan_principal_excluded_sek)} loan principal excluded from economic TCO</em>` : ""}
+      ${s.loan_principal_excluded_sek > 0 ? ` · <em>${fmtKr(s.loan_principal_excluded_sek)} loan principal shown separately from operating and economic costs</em>` : ""}
     `;
 
     // Stacked monthly trend chart

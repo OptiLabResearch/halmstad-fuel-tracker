@@ -274,31 +274,19 @@ def build_ownership_router(svc: Any, require_admin: Callable[..., None]) -> APIR
         vehicles = svc.db.list_user_vehicles()
         active = next((v for v in vehicles if v["is_active"]), vehicles[0] if vehicles else None)
         active_vid = active["id"] if active else None
-        # Generate any due recurring expenses lazily & idempotently
-        odb.generate_due_recurring_expenses()
-        fuel_log = svc.get_fuel_log_analytics(period="rolling_12m" if False else "year", vehicle_id=active_vid)
-        own = compute_ownership_overview(
-            expenses=odb.list_expenses(limit=5000),
-            categories=odb.list_categories(),
-            vehicles=vehicles,
-            recurring_rules=odb.list_recurring_rules(),
-            budgets=odb.list_budgets(),
-            fill_ups=svc.db.list_fill_ups(),
-            maintenance_records=odb.list_maintenance_records(),
-            range_key="current_month",
-            vehicle_id=active_vid,
-        )
-        own_ytd = compute_ownership_overview(
-            expenses=odb.list_expenses(limit=5000),
-            categories=odb.list_categories(),
-            vehicles=vehicles,
-            recurring_rules=odb.list_recurring_rules(),
-            budgets=odb.list_budgets(),
-            fill_ups=svc.db.list_fill_ups(),
-            maintenance_records=odb.list_maintenance_records(),
-            range_key="current_year",
-            vehicle_id=active_vid,
-        )
+        fuel_log = svc.get_fuel_log_analytics(period="year", vehicle_id=active_vid)
+        inputs = {
+            "expenses": odb.list_expenses(vehicle_id=active_vid, limit=None),
+            "categories": odb.list_categories(),
+            "vehicles": vehicles,
+            "recurring_rules": odb.list_recurring_rules(),
+            "budgets": odb.list_budgets(),
+            "fill_ups": svc.db.list_fill_ups(vehicle_id=active_vid),
+            "maintenance_records": odb.list_maintenance_records(),
+            "vehicle_id": active_vid,
+        }
+        own = compute_ownership_overview(**inputs, range_key="current_month")
+        own_ytd = compute_ownership_overview(**inputs, range_key="current_year")
         odos = odb.get_latest_odometers()
         reminders = evaluate_reminders(odb.list_reminders(vehicle_id=active_vid), odos)
         maint_tasks = evaluate_maintenance_tasks(odb.list_maintenance_tasks(vehicle_id=active_vid), odos)
@@ -345,10 +333,9 @@ def build_ownership_router(svc: Any, require_admin: Callable[..., None]) -> APIR
         vehicle_id: Optional[int] = Query(None),
         category: Optional[str] = Query(None),
     ):
-        odb.generate_due_recurring_expenses()
         try:
             data = compute_ownership_overview(
-                expenses=odb.list_expenses(limit=5000),
+                expenses=odb.list_expenses(vehicle_id=vehicle_id, limit=None),
                 categories=odb.list_categories(),
                 vehicles=svc.db.list_user_vehicles(),
                 recurring_rules=odb.list_recurring_rules(),
@@ -407,7 +394,6 @@ def build_ownership_router(svc: Any, require_admin: Callable[..., None]) -> APIR
         sort: str = Query("date_desc", pattern="^(date_desc|date_asc|amount_desc|amount_asc|category)$"),
         limit: int = Query(500, ge=1, le=5000),
     ):
-        odb.generate_due_recurring_expenses()
         items = odb.list_expenses(
             vehicle_id=vehicle_id,
             category=category,
@@ -546,7 +532,7 @@ def build_ownership_router(svc: Any, require_admin: Callable[..., None]) -> APIR
         buf = io.StringIO()
         w = csv.DictWriter(buf, fieldnames=cols)
         w.writeheader()
-        for row in odb.list_expenses(vehicle_id=vehicle_id, limit=5000):
+        for row in odb.list_expenses(vehicle_id=vehicle_id, limit=None):
             w.writerow({k: row.get(k, "") for k in cols})
         return PlainTextResponse(
             buf.getvalue(),
@@ -879,7 +865,7 @@ def build_ownership_router(svc: Any, require_admin: Callable[..., None]) -> APIR
         # Budget threshold reminders computed live
         budget_alerts = []
         ov = compute_ownership_overview(
-            expenses=odb.list_expenses(limit=5000),
+            expenses=odb.list_expenses(limit=None),
             categories=odb.list_categories(),
             vehicles=svc.db.list_user_vehicles(),
             recurring_rules=odb.list_recurring_rules(),
@@ -950,10 +936,12 @@ def build_ownership_router(svc: Any, require_admin: Callable[..., None]) -> APIR
             with zipfile.ZipFile(tmp_zip, "w", compression=zipfile.ZIP_DEFLATED) as zf:
                 zf.write(tmp_db, arcname="fuel_tracker.db")
                 rdir = odb.receipts_dir
-                if rdir.exists():
-                    for p in rdir.iterdir():
-                        if p.is_file():
-                            zf.write(p, arcname=f"receipts/{p.name}")
+                with closing(sqlite3.connect(tmp_db)) as snapshot:
+                    for (name,) in snapshot.execute("SELECT DISTINCT receipt_path FROM expenses WHERE receipt_path IS NOT NULL"):
+                        path = (rdir / Path(name).name).resolve()
+                        if not path.is_relative_to(rdir.resolve()) or not path.is_file():
+                            raise RuntimeError("Backup is missing a receipt referenced by the database")
+                        zf.write(path, arcname=f"receipts/{path.name}")
         except Exception:
             _safe_unlink(tmp_db)
             _safe_unlink(tmp_zip)

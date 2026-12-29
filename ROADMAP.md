@@ -30,3 +30,14 @@
   - [ ] EEA CO₂ (`discodata.eea.europa.eu`) WLTP CO₂ enrichment for newer MY22+ models where `cardata.wiki` lacks `tank_litres`
   - [ ] Optional scheduled `tankkoll sync-vehicles --remote` check
   - [ ] *Excluded by evaluation:* `vehiclesdb/vehiclesdb`, `autoseeker.eu`, `gor3a/vehicle-makes-models`, RDW Open Data, US EPA `fueleconomy.gov`, UK VCA, and Swedish Transportstyrelsen individual reg-plate API
+
+
+## Audit remediation
+
+- [x] Protect historical vehicle references and commit fuel records with linked expenses.
+- [x] Require configured owner authentication on private reads and writes.
+- [x] Correct cross-vehicle calculations, depreciation, and complete ledger totals.
+- [x] Enforce persisted provider budgets and check storage readiness.
+- [ ] Verify rights and retention requirements for legacy provider records before redistribution.
+- [ ] Exercise a full restore on a separate host and verify off-host backup coverage.
+- [ ] Follow up on CSV round-trips, independent alert delivery retries, dependency advisory scanning, mobile layout and load testing.

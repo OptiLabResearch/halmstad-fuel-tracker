@@ -526,11 +526,19 @@ class FuelTrackerService:
     def _reserve_for_provider(self, provider: FuelProvider, calls: int) -> tuple[bool, str | None, str, str]:
         if not provider.is_configured():
             return False, "API key missing", "", ""
+        budgets = self.sweden_db.get_source_settings()
+        budget_key = {"google_places": "google", "here_fuel": "here", "tomtom_places": "tomtom"}.get(provider.name)
+        monthly = provider.monthly_limit
+        daily = None
+        if budget_key:
+            configured = budgets[f"{budget_key}_monthly_limit"]
+            monthly = min(monthly, configured) if monthly is not None else configured
+            daily = budgets.get(f"{budget_key}_daily_limit")
         allowed, used, month, day = self.db.try_reserve_quota(
-            provider.name, calls, provider.monthly_limit
+            provider.name, calls, monthly, daily_limit=daily
         )
         if not allowed:
-            return False, f"Monthly quota reached ({used}/{provider.monthly_limit})", month, day
+            return False, f"Provider budget reached ({used}/{monthly} this month)", month, day
         return True, None, month, day
 
     async def refresh_provider(self, name: str) -> ProviderFetchResult:
@@ -592,6 +600,7 @@ class FuelTrackerService:
                 self.db.upsert_chain_prices(name, result.chain_prices)
             if result.stations:
                 self._ingest_stations(provider, result.stations)
+                self.sweden_db.sync_local_prices_into_sweden_layer()
             self.db.prune_stations_outside_radius(
                 self.settings.search_center_lat,
                 self.settings.search_center_lon,
@@ -1861,9 +1870,9 @@ class FuelTrackerService:
             "metrics": metrics,
         }
 
-    def _get_real_fuel_log_consumption(self) -> float | None:
+    def _get_real_fuel_log_consumption(self, vehicle_id: int) -> float | None:
         try:
-            analytics = self.get_fuel_log_analytics(period="all")
+            analytics = compute_fuel_analytics([row for row in self.db.list_fill_ups(vehicle_id=vehicle_id) if not row.get("is_sample")])
             entries = analytics.get("entries_enriched") or []
             if analytics.get("has_sample_data") and not any(not e.get("is_sample") for e in entries):
                 return None
@@ -1874,11 +1883,12 @@ class FuelTrackerService:
 
     def get_my_vehicles_dashboard(self) -> dict[str, Any]:
         vehicles = self.db.list_user_vehicles()
-        real_cons = self._get_real_fuel_log_consumption()
+        active_vehicle = next((v for v in vehicles if v["is_active"]), vehicles[0] if vehicles else None)
+        real_cons = self._get_real_fuel_log_consumption(active_vehicle["id"]) if active_vehicle else None
         snap = self._build_snapshot()
         hist_cache: dict[str, dict[str, Any]] = {}
         enriched = [
-            self._enrich_user_vehicle(v, fuel_log_avg_l100=real_cons, snap=snap, hist_cache=hist_cache)
+            self._enrich_user_vehicle(v, fuel_log_avg_l100=self._get_real_fuel_log_consumption(v["id"]), snap=snap, hist_cache=hist_cache)
             for v in vehicles
         ]
         active = next((v for v in enriched if v["is_active"]), enriched[0] if enriched else None)
@@ -2028,7 +2038,7 @@ class FuelTrackerService:
         created = self.db.create_user_vehicle(base)
         if sync_app_defaults and created["is_active"]:
             self._sync_app_defaults_from_vehicle(created)
-        return self._enrich_user_vehicle(created, fuel_log_avg_l100=self._get_real_fuel_log_consumption(), snap=self._build_snapshot())
+        return self._enrich_user_vehicle(created, fuel_log_avg_l100=self._get_real_fuel_log_consumption(created["id"]), snap=self._build_snapshot())
 
     def _sync_app_defaults_from_vehicle(self, vehicle: dict[str, Any]) -> None:
         updates: dict[str, Any] = {}
@@ -2067,7 +2077,7 @@ class FuelTrackerService:
                 updated = self.db.update_user_vehicle(vehicle_id, reset_fields)
                 if updated and sync_app_defaults and updated["is_active"]:
                     self._sync_app_defaults_from_vehicle(updated)
-                return self._enrich_user_vehicle(updated, fuel_log_avg_l100=self._get_real_fuel_log_consumption(), snap=self._build_snapshot()) if updated else None
+                return self._enrich_user_vehicle(updated, fuel_log_avg_l100=self._get_real_fuel_log_consumption(updated["id"]), snap=self._build_snapshot()) if updated else None
 
         clean = {k: v for k, v in updates.items() if k != "reset_to_catalog"}
         overrides = dict(existing.get("overrides") or {})
@@ -2095,7 +2105,7 @@ class FuelTrackerService:
             return None
         if sync_app_defaults and updated["is_active"]:
             self._sync_app_defaults_from_vehicle(updated)
-        return self._enrich_user_vehicle(updated, fuel_log_avg_l100=self._get_real_fuel_log_consumption(), snap=self._build_snapshot())
+        return self._enrich_user_vehicle(updated, fuel_log_avg_l100=self._get_real_fuel_log_consumption(updated["id"]), snap=self._build_snapshot())
 
     def activate_user_vehicle(self, vehicle_id: int, *, sync_app_defaults: bool = True) -> dict[str, Any] | None:
         updated = self.db.set_active_user_vehicle(vehicle_id)
@@ -2103,7 +2113,7 @@ class FuelTrackerService:
             return None
         if sync_app_defaults:
             self._sync_app_defaults_from_vehicle(updated)
-        return self._enrich_user_vehicle(updated, fuel_log_avg_l100=self._get_real_fuel_log_consumption(), snap=self._build_snapshot())
+        return self._enrich_user_vehicle(updated, fuel_log_avg_l100=self._get_real_fuel_log_consumption(updated["id"]), snap=self._build_snapshot())
 
     def get_provider_status(self) -> list[dict[str, Any]]:
         usage = self.db.get_usage_summary()

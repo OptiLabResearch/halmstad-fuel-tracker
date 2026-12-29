@@ -345,7 +345,7 @@ async function loadDashboard() {
 
   setOriginLabels(d.origin.label);
   document.getElementById("originHint").textContent = `Distance from ${d.origin.label}`;
-  initMap(d.origin.lat, d.origin.lon);
+  if (typeof L !== "undefined") initMap(d.origin.lat, d.origin.lon);
 
   const b95 = d.fuels.bensin_95;
   const dsl = d.fuels.diesel;
@@ -546,7 +546,7 @@ async function loadStations() {
             <div class="station-cell">
               ${brandBadge(s.brand)}
               <div>
-                <div class="st-name">${esc(s.name)}${isBest ? ' <span class="kind-pill kind-manual" style="margin-left:4px">Best</span>' : ""}</div>
+                <div class="st-name"><button type="button" class="station-name-btn">${esc(s.name)}</button>${isBest ? ' <span class="kind-pill kind-manual" style="margin-left:4px">Best</span>' : ""}</div>
                 <div class="st-addr">${esc(subParts)}</div>
               </div>
             </div>
@@ -1138,7 +1138,7 @@ function _renderTimingAndSeasonality(d) {
 
   if (state.weekdayChart) state.weekdayChart.destroy();
   if (wd && wd.available) {
-    const pTxt = wd.friedman_p < 0.001 ? "p < 0.001" : `p = ${wd.friedman_p.toFixed(3)}`;
+    const pTxt = wd.friedman_p == null ? "Too few weeks for inference" : wd.friedman_p < 0.001 ? "p < 0.001" : `p = ${wd.friedman_p.toFixed(3)}`;
     wdMeta.textContent = `${wd.weeks_n} wks · ${pTxt} · spread ${wd.max_spread_tank_sek.toFixed(2)} SEK/${wd.tank_size_l.toFixed(0)} L`;
     const cheapestIdx = wd.cheapest.weekday;
     const priciestIdx = wd.priciest.weekday;
@@ -2116,7 +2116,7 @@ function bindEvents() {
         const orig = state.editingLogOriginal || {};
         const patch = {};
         for (const [k, v] of Object.entries(fullPayload)) {
-          if (orig[k] !== v) patch[k] = v;
+          if (k !== "vehicle_id" && orig[k] !== v) patch[k] = v;
         }
         await api(`/api/fuel-log/${state.editingLogId}`, { method: "PATCH", body: JSON.stringify(patch) });
         showToast("Fill-up updated!");
@@ -3229,9 +3229,13 @@ function bindVehicleEvents() {
   document.getElementById("vehDeleteBtn")?.addEventListener("click", async () => {
     const active = state.vehicleData?.active_vehicle;
     if (!active || !confirm(`Delete "${active.nickname || `${active.make} ${active.model}`}"?`)) return;
-    await api(`/api/my-vehicles/${active.id}`, { method: "DELETE" });
-    showToast("Vehicle removed");
-    await loadVehicles();
+    try {
+      await api(`/api/my-vehicles/${active.id}`, { method: "DELETE" });
+      showToast("Vehicle removed");
+      await loadVehicles();
+    } catch (err) {
+      showToast(err.message);
+    }
   });
 
   document.getElementById("vehModalClose")?.addEventListener("click", closeVehicleModal);

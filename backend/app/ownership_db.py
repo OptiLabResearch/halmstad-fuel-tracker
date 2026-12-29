@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import Any
 
 from .models import utcnow_iso
+from .fuel_log import parse_fill_dt, STOCKHOLM_TZ
 from .ownership import (
     DEFAULT_CATEGORIES,
     add_months,
@@ -272,11 +273,29 @@ def init_ownership_schema(db: Any) -> None:
                 ),
             )
 
-        # If there is exactly one saved vehicle and unassigned fill-ups exist, attach them cleanly
-        vehicles = conn.execute("SELECT id FROM user_vehicles ORDER BY is_active DESC, id ASC").fetchall()
-        if len(vehicles) == 1:
-            sole_vid = int(vehicles[0]["id"])
-            conn.execute("UPDATE fill_ups SET vehicle_id = ? WHERE vehicle_id IS NULL", (sole_vid,))
+        # Retain the original ID for review when repairing legacy orphan references.
+        conn.execute("""CREATE TABLE IF NOT EXISTS orphaned_fill_up_vehicles (
+            fill_up_id INTEGER PRIMARY KEY, former_vehicle_id INTEGER NOT NULL
+        )""")
+        conn.execute("""INSERT OR IGNORE INTO orphaned_fill_up_vehicles
+            SELECT id, vehicle_id FROM fill_ups WHERE vehicle_id IS NOT NULL
+              AND vehicle_id NOT IN (SELECT id FROM user_vehicles)""")
+        conn.execute("""UPDATE fill_ups SET vehicle_id = NULL WHERE vehicle_id IS NOT NULL
+              AND vehicle_id NOT IN (SELECT id FROM user_vehicles)""")
+        for event, operation in (("insert", "INSERT"), ("update", "UPDATE OF vehicle_id")):
+            conn.execute(f"""CREATE TRIGGER IF NOT EXISTS fill_up_vehicle_{event}
+                BEFORE {operation} ON fill_ups
+                WHEN NEW.vehicle_id IS NOT NULL
+                  AND NOT EXISTS (SELECT 1 FROM user_vehicles WHERE id = NEW.vehicle_id)
+                BEGIN SELECT RAISE(ABORT, 'Unknown fill-up vehicle'); END""")
+        conn.execute("""CREATE TRIGGER IF NOT EXISTS vehicle_with_fill_ups
+            BEFORE DELETE ON user_vehicles
+            WHEN EXISTS (SELECT 1 FROM fill_ups WHERE vehicle_id = OLD.id)
+            BEGIN SELECT RAISE(ABORT, 'Vehicle has fill-ups'); END""")
+        conn.execute("""CREATE TRIGGER IF NOT EXISTS delete_linked_fuel_expense
+            AFTER DELETE ON fill_ups BEGIN
+                DELETE FROM expenses WHERE source_type = 'fuel_log' AND source_id = OLD.id;
+            END""")
 
         # Sync all existing non-sample fill_ups into unified expenses (single source of truth)
         now = utcnow_iso()
@@ -302,9 +321,10 @@ def _upsert_fuel_expense_tx(conn: sqlite3.Connection, f: dict[str, Any], now: st
     if f.get("is_sample"):
         conn.execute("DELETE FROM expenses WHERE source_type = 'fuel_log' AND source_id = ?", (f["id"],))
         return
-    exp_date = str(f.get("filled_at") or "")[:10]
-    if len(exp_date) != 10:
+    filled_at = parse_fill_dt(f.get("filled_at"))
+    if filled_at is None:
         return
+    exp_date = filled_at.astimezone(STOCKHOLM_TZ).date().isoformat()
     amt = round_sek(f.get("total_paid_sek") or 0)
     lit = f.get("litres")
     eff_p = f.get("effective_price_sek")
@@ -357,18 +377,20 @@ class OwnershipDB:
         self.receipts_dir = Path(db.db_path).parent / "receipts"
         self.receipts_dir.mkdir(parents=True, exist_ok=True)
         init_ownership_schema(db)
+        db.sync_fuel_expense = _upsert_fuel_expense_tx
 
     # ---- Fuel Log <-> Expenses Sync ----
-    def sync_fill_up_to_expense(self, fill_up: dict[str, Any]) -> None:
-        if not fill_up or fill_up.get("id") is None:
-            return
-        now = utcnow_iso()
-        with self.db._conn() as conn:
-            _upsert_fuel_expense_tx(conn, fill_up, now)
-
-    def delete_fill_up_expense(self, fill_up_id: int) -> None:
-        with self.db._conn() as conn:
-            conn.execute("DELETE FROM expenses WHERE source_type = 'fuel_log' AND source_id = ?", (fill_up_id,))
+    def delete_fill_up(self, fill_up_id: int) -> bool:
+        with self.db._lock:
+            with self.db._conn() as conn:
+                receipt = conn.execute(
+                    "SELECT receipt_path FROM expenses WHERE source_type = 'fuel_log' AND source_id = ?",
+                    (fill_up_id,),
+                ).fetchone()
+            deleted = self.db.delete_fill_up(fill_up_id)
+            if deleted and receipt:
+                self._safe_delete_receipt_file(receipt["receipt_path"])
+            return deleted
 
     def delete_sample_fuel_expenses(self) -> None:
         with self.db._conn() as conn:
@@ -463,7 +485,7 @@ class OwnershipDB:
         end_date: str | None = None,
         search: str | None = None,
         sort: str = "date_desc",
-        limit: int = 500,
+        limit: int | None = 500,
     ) -> list[dict[str, Any]]:
         clauses: list[str] = []
         params: list[Any] = []
@@ -492,10 +514,13 @@ class OwnershipDB:
             "category": "category ASC, expense_date DESC",
         }
         order_sql = order_map.get(sort, "expense_date DESC, id DESC")
-        params.append(max(1, min(limit, 5000)))
+        page = ""
+        if limit is not None:
+            page = " LIMIT ?"
+            params.append(max(1, min(limit, 5000)))
         with self.db._conn() as conn:
             rows = conn.execute(
-                f"SELECT * FROM expenses {where} ORDER BY {order_sql} LIMIT ?",
+                f"SELECT * FROM expenses {where} ORDER BY {order_sql}{page}",
                 params,
             ).fetchall()
             return [_row_to_expense(r) for r in rows]
@@ -790,7 +815,12 @@ class OwnershipDB:
                             ),
                         )
                         generated += 1
-                    due = next_occurrence(due, freq)
+                    following = next_occurrence(due, freq)
+                    anchor = parse_date_safe(r.get("start_date"))
+                    if anchor and freq != "weekly":
+                        first_of_month = following.replace(day=1)
+                        following = add_months(anchor, (first_of_month.year - anchor.year) * 12 + first_of_month.month - anchor.month)
+                    due = following
                     guard += 1
                 conn.execute(
                     "UPDATE recurring_expense_rules SET next_due_date = ?, updated_at = ? WHERE id = ?",
@@ -1011,11 +1041,17 @@ class OwnershipDB:
             return updated
 
     def delete_maintenance_record(self, rec_id: int) -> bool:
-        with self.db._conn() as conn:
-            cur = conn.execute("DELETE FROM maintenance_records WHERE id = ?", (rec_id,))
-            if cur.rowcount == 0:
-                return False
-            conn.execute("DELETE FROM expenses WHERE source_type = 'maintenance' AND source_id = ?", (rec_id,))
+        with self.db._lock:
+            with self.db._conn() as conn:
+                cur = conn.execute("DELETE FROM maintenance_records WHERE id = ?", (rec_id,))
+                if cur.rowcount == 0:
+                    return False
+                receipt = conn.execute(
+                    "DELETE FROM expenses WHERE source_type = 'maintenance' AND source_id = ? RETURNING receipt_path",
+                    (rec_id,),
+                ).fetchone()
+            if receipt:
+                self._safe_delete_receipt_file(receipt["receipt_path"])
             return True
 
     def list_maintenance_tasks(self, vehicle_id: int | None = None) -> list[dict[str, Any]]:

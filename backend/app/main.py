@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import base64
+import binascii
 import csv
 import io
 import os
@@ -20,7 +22,7 @@ from pydantic import BaseModel, Field
 from starlette.background import BackgroundTask
 
 from .config import Settings, get_settings
-from .db import Database
+from .db import Database, VehicleHasFillUps
 from .fuel_log import normalize_fill_up
 from .models import FUEL_TYPES
 from .net import OutboundPolicyError
@@ -343,6 +345,7 @@ def create_app(
         docs_url="/api/docs",
         openapi_url="/api/openapi.json",
         lifespan=lifespan,
+        root_path=cfg.root_path,
     )
     application.state.settings = cfg
     application.state.service = svc
@@ -357,24 +360,49 @@ def create_app(
             allow_headers=["Content-Type", "Authorization", "X-TankKoll-Token"],
         )
 
+    def admin_authenticated(request: Request) -> bool:
+        token = cfg.admin_token.strip().encode()
+        if not token:
+            return True
+        auth = request.headers.get("Authorization", "")
+        scheme, _, credentials = auth.partition(" ")
+        supplied = request.headers.get("X-TankKoll-Token", "").encode()
+        if not supplied and scheme.lower() == "bearer":
+            supplied = credentials.strip().encode()
+        if not supplied and scheme.lower() == "basic":
+            try:
+                username, _, supplied = base64.b64decode(credentials, validate=True).partition(b":")
+            except (ValueError, binascii.Error):
+                return False
+            if username != b"tankkoll":
+                return False
+            if request.method not in {"GET", "HEAD", "OPTIONS"}:
+                if request.headers.get("Sec-Fetch-Site") not in {"same-origin", "none"}:
+                    return False
+        return secrets.compare_digest(supplied, token)
+
     @application.middleware("http")
-    async def static_no_cache_middleware(request, call_next):
+    async def access_policy(request: Request, call_next):
+        path = request.scope["path"].removeprefix(request.scope.get("root_path", ""))
+        private = path == "/" or path.startswith("/api/")
+        health = path in {"/api/health", "/api/health/ready"}
+        if private and not health and request.method != "OPTIONS" and not admin_authenticated(request):
+            return JSONResponse({"detail": "Unauthorized"}, status_code=401, headers={
+                "WWW-Authenticate": 'Basic realm="TankKoll"',
+                "Cache-Control": "no-store",
+            })
         response = await call_next(request)
-        if request.url.path.startswith("/static/"):
+        if path.startswith("/static/"):
             response.headers["Cache-Control"] = "no-cache, must-revalidate"
+        elif private:
+            response.headers["Cache-Control"] = "no-store"
+        response.headers["X-Content-Type-Options"] = "nosniff"
+        response.headers["Referrer-Policy"] = "no-referrer"
+        response.headers["X-Frame-Options"] = "DENY"
         return response
 
     def require_admin(request: Request) -> None:
-        """Optional token gate for sensitive mutations/backup when FUEL_ADMIN_TOKEN is set (M15)."""
-        token = (cfg.admin_token or "").strip()
-        if not token:
-            return
-        header = request.headers.get("X-TankKoll-Token", "")
-        if not header:
-            auth = request.headers.get("Authorization", "")
-            if auth.lower().startswith("bearer "):
-                header = auth[7:].strip()
-        if not header or not secrets.compare_digest(header, token):
+        if not admin_authenticated(request):
             raise HTTPException(status_code=401, detail="Unauthorized")
 
     @application.get("/api/health", tags=["system"])
@@ -745,9 +773,10 @@ def create_app(
             raise HTTPException(status_code=409, detail="Duplicate entry detected for same date, station, litres and total.")
 
         normalized["is_sample"] = False
-        created = svc.db.create_fill_up(normalized)
-        svc.ownership_db.sync_fill_up_to_expense(created)
-        return created
+        try:
+            return svc.db.create_fill_up(normalized)
+        except sqlite3.IntegrityError as exc:
+            raise HTTPException(status_code=400, detail="Invalid vehicle or station reference.") from exc
 
     @application.patch("/api/fuel-log/{entry_id}", tags=["fuel-log"], dependencies=[Depends(require_admin)])
     async def update_fuel_log(entry_id: int, payload: FillUpPatch):
@@ -778,10 +807,12 @@ def create_app(
         ):
             raise HTTPException(status_code=409, detail="Duplicate entry detected for same date, station, litres and total.")
 
-        updated = svc.db.update_fill_up(entry_id, normalized)
+        try:
+            updated = svc.db.update_fill_up(entry_id, normalized)
+        except sqlite3.IntegrityError as exc:
+            raise HTTPException(status_code=400, detail="Invalid vehicle or station reference.") from exc
         if not updated:
             raise HTTPException(status_code=404, detail="Fill-up not found")
-        svc.ownership_db.sync_fill_up_to_expense(updated)
         return updated
 
     @application.delete("/api/fuel-log/samples", tags=["fuel-log"], dependencies=[Depends(require_admin)])
@@ -792,9 +823,8 @@ def create_app(
 
     @application.delete("/api/fuel-log/{entry_id}", tags=["fuel-log"], dependencies=[Depends(require_admin)])
     async def delete_fuel_log(entry_id: int):
-        if not svc.db.delete_fill_up(entry_id):
+        if not svc.ownership_db.delete_fill_up(entry_id):
             raise HTTPException(status_code=404, detail="Fill-up not found")
-        svc.ownership_db.delete_fill_up_expense(entry_id)
         return {"deleted": entry_id}
 
     @application.get("/api/fuel-log/export.csv", tags=["fuel-log"])
@@ -881,8 +911,7 @@ def create_app(
                     errors.append({"row": idx, "error": "duplicate"})
                     continue
                 normalized["is_sample"] = False
-                created = svc.db.create_fill_up(normalized)
-                svc.ownership_db.sync_fill_up_to_expense(created)
+                svc.db.create_fill_up(normalized)
                 imported += 1
             except ValueError as exc:
                 skipped += 1
@@ -976,7 +1005,11 @@ def create_app(
 
     @application.delete("/api/my-vehicles/{vehicle_id}", tags=["vehicles"], dependencies=[Depends(require_admin)])
     async def delete_my_vehicle(vehicle_id: int):
-        if not svc.db.delete_user_vehicle(vehicle_id):
+        try:
+            deleted = svc.db.delete_user_vehicle(vehicle_id)
+        except VehicleHasFillUps as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+        if not deleted:
             raise HTTPException(status_code=404, detail="Saved vehicle not found")
         return {"deleted": vehicle_id}
 

@@ -6,7 +6,7 @@ import threading
 from contextlib import closing, contextmanager
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
-from typing import Any, Iterator
+from typing import Any, Callable, Iterator
 
 from .models import utcnow_iso
 
@@ -325,11 +325,16 @@ def _row_to_fill_up(row: sqlite3.Row) -> dict[str, Any]:
     return d
 
 
+class VehicleHasFillUps(ValueError):
+    """A vehicle with fuel history cannot be deleted."""
+
+
 class Database:
     def __init__(self, db_path: Path) -> None:
         self.db_path = Path(db_path)
         self.db_path.parent.mkdir(parents=True, exist_ok=True)
         self._lock = threading.RLock()
+        self.sync_fuel_expense: Callable[[sqlite3.Connection, dict[str, Any], str], None] | None = None
         self._init_schema()
 
     def _connect(self) -> sqlite3.Connection:
@@ -592,6 +597,7 @@ class Database:
         limit: int | None,
         *,
         now_dt: datetime | None = None,
+        daily_limit: int | None = None,
     ) -> tuple[bool, int, str, str]:
         """Atomically check and reserve `calls` in SQLite before outbound dispatch.
 
@@ -610,7 +616,13 @@ class Database:
                         (provider, month),
                     ).fetchone()["total"]
                 )
-                if limit is not None and used + calls > limit:
+                daily_used = conn.execute(
+                    "SELECT COALESCE(SUM(calls), 0) FROM api_usage WHERE provider = ? AND day = ?",
+                    (provider, day),
+                ).fetchone()[0]
+                if (limit is not None and used + calls > limit) or (
+                    daily_limit is not None and daily_used + calls > daily_limit
+                ):
                     conn.rollback()
                     return False, used, month, day
                 if calls > 0:
@@ -1163,7 +1175,10 @@ class Database:
                 ),
             )
             row = conn.execute("SELECT * FROM fill_ups WHERE id = ?", (cur.lastrowid,)).fetchone()
-            return _row_to_fill_up(row)
+            fill_up = _row_to_fill_up(row)
+            if self.sync_fuel_expense is not None:
+                self.sync_fuel_expense(conn, fill_up, utcnow_iso())
+            return fill_up
 
     def update_fill_up(self, entry_id: int, updates: dict[str, Any]) -> dict[str, Any] | None:
         allowed = {
@@ -1184,7 +1199,10 @@ class Database:
             if cur.rowcount == 0:
                 return None
             row = conn.execute("SELECT * FROM fill_ups WHERE id = ?", (entry_id,)).fetchone()
-            return _row_to_fill_up(row)
+            fill_up = _row_to_fill_up(row)
+            if self.sync_fuel_expense is not None:
+                self.sync_fuel_expense(conn, fill_up, utcnow_iso())
+            return fill_up
 
     def delete_fill_up(self, entry_id: int) -> bool:
         with self._conn() as conn:
@@ -1200,10 +1218,16 @@ class Database:
         with self._conn() as conn:
             rows = conn.execute(
                 """
-                SELECT substr(recorded_at, 1, 10) AS day, fuel_type, AVG(price_sek) AS avg_p
-                FROM price_history
-                WHERE is_suspect = 0
-                GROUP BY day, fuel_type
+                WITH ranked AS (
+                    SELECT substr(recorded_at, 1, 10) AS day, fuel_type, price_sek,
+                           ROW_NUMBER() OVER (
+                               PARTITION BY substr(recorded_at, 1, 10), fuel_type, station_id
+                               ORDER BY COALESCE(source_updated_at, recorded_at) DESC, id DESC
+                           ) AS rank
+                    FROM price_history WHERE is_suspect = 0 AND price_kind = 'pump'
+                )
+                SELECT day, fuel_type, AVG(price_sek) AS avg_p
+                FROM ranked WHERE rank = 1 GROUP BY day, fuel_type
                 """
             ).fetchall()
             return {(r["day"], r["fuel_type"]): float(r["avg_p"]) for r in rows}
@@ -1273,6 +1297,7 @@ class Database:
         source: str | None = None,
         since_date: str | None = None,
         include_anomalies: bool = False,
+        latest: int | None = None,
     ) -> list[dict[str, Any]]:
         clauses = ["fuel_type = ?"]
         params: list[Any] = [fuel_type]
@@ -1284,14 +1309,18 @@ class Database:
             params.append(since_date)
         if not include_anomalies:
             clauses.append("is_anomaly = 0")
+        order = "ASC" if latest is None else "DESC LIMIT ?"
+        if latest is not None:
+            params.append(latest)
         sql = (
             "SELECT source, series_kind, fuel_type, obs_date, price_sek, "
             "price_excl_vat_sek, tax_share_pct, currency_orig, fx_rate_to_sek, is_anomaly "
             f"FROM benchmark_history WHERE {' AND '.join(clauses)} "
-            "ORDER BY obs_date ASC"
+            f"ORDER BY obs_date {order}"
         )
         with self._conn() as conn:
-            return [dict(r) for r in conn.execute(sql, params).fetchall()]
+            rows = conn.execute(sql, params).fetchall()
+            return [dict(r) for r in (rows if latest is None else reversed(rows))]
 
     def get_benchmark_sync_state(self, source: str | None = None) -> list[dict[str, Any]]:
         with self._conn() as conn:
@@ -1401,13 +1430,13 @@ class Database:
             clauses.append("h.station_id = ?")
             params.append(station_id)
         sql = (
-            "SELECT substr(h.recorded_at, 1, 10) AS day, "
-            "ROUND(AVG(h.price_sek), 3) AS avg_price, "
-            "ROUND(MIN(h.price_sek), 3) AS min_price, "
-            "ROUND(MAX(h.price_sek), 3) AS max_price, "
-            "COUNT(*) AS samples "
-            f"FROM price_history h WHERE {' AND '.join(clauses)} "
-            "GROUP BY day ORDER BY day ASC"
+            "WITH ranked AS (SELECT substr(h.recorded_at, 1, 10) AS day, h.price_sek, "
+            "ROW_NUMBER() OVER (PARTITION BY substr(h.recorded_at, 1, 10), h.station_id "
+            "ORDER BY COALESCE(h.source_updated_at, h.recorded_at) DESC, h.id DESC) AS rank "
+            f"FROM price_history h WHERE {' AND '.join(clauses)}) "
+            "SELECT day, ROUND(AVG(price_sek), 3) AS avg_price, "
+            "ROUND(MIN(price_sek), 3) AS min_price, ROUND(MAX(price_sek), 3) AS max_price, "
+            "COUNT(*) AS samples FROM ranked WHERE rank = 1 GROUP BY day ORDER BY day ASC"
         )
         with self._conn() as conn:
             return [dict(r) for r in conn.execute(sql, params).fetchall()]
@@ -1778,6 +1807,8 @@ class Database:
             row = conn.execute("SELECT is_active FROM user_vehicles WHERE id = ?", (vehicle_id,)).fetchone()
             if not row:
                 return False
+            if conn.execute("SELECT 1 FROM fill_ups WHERE vehicle_id = ? LIMIT 1", (vehicle_id,)).fetchone():
+                raise VehicleHasFillUps("This vehicle has fuel history. Keep it to preserve your records.")
             was_active = bool(row["is_active"])
             conn.execute("DELETE FROM user_vehicles WHERE id = ?", (vehicle_id,))
             if was_active:

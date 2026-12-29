@@ -347,9 +347,7 @@ def compute_fuel_analytics(
     filtered_dts: list[tuple[datetime, float]] = []
 
     # LubeLogger-style consecutive full-tank interval accumulators across FULL history
-    last_full_odo: float | None = None
-    last_any_odo: float | None = None
-    pending_litres = 0.0
+    baselines: dict[tuple, tuple[float | None, float | None, float]] = {}
     interval_distances: list[float] = []
     measured_distance_km = 0.0
     measured_litres_for_cons = 0.0
@@ -357,6 +355,8 @@ def compute_fuel_analytics(
     local_cmp_count = 0
 
     for e in ordered:
+        key = (e.get("vehicle_id"), e.get("fuel_type"), bool(e.get("is_sample")))
+        last_full_odo, last_any_odo, pending_litres = baselines.get(key, (None, None, 0.0))
         litres = float(e.get("litres") or 0.0)
         eff_p = float(e.get("effective_price_sek") or 0.0)
         pump_p = float(e.get("pump_price_sek") or eff_p)
@@ -438,6 +438,7 @@ def compute_fuel_analytics(
 
         if odo is not None and not odo_invalid:
             last_any_odo = odo
+        baselines[key] = (last_full_odo, last_any_odo, pending_litres)
 
         if not in_period:
             continue

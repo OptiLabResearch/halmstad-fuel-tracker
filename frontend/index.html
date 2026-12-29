@@ -12,7 +12,7 @@
   <link rel="manifest" href="./static/manifest.webmanifest" />
   <meta name="theme-color" content="#0f766e" />
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
-  <link rel="stylesheet" href="./static/styles.css?v=14" />
+  <link rel="stylesheet" href="./static/styles.css?v=15" />
   <link rel="stylesheet" href="./static/ownership.css?v=2" />
 </head>
 <body>
@@ -207,8 +207,7 @@
             </div>
             <div class="kpi-card">
               <div class="kpi-top">
-                <span class="kpi-label">Last Updated</span>
-                <span class="live-pill">Live</span>
+                <span class="kpi-label">Last successful poll</span>
               </div>
               <div class="kpi-value kpi-value-sm" id="kpiUpdated">—</div>
               <div class="kpi-meta" id="kpiUpdatedMeta">—</div>
@@ -475,13 +474,13 @@
                   <span class="muted-sm" id="weekdayMeta">—</span>
                 </div>
                 <div class="filters">
-                  <select id="weekdayPeriod" class="compact-select">
+                  <select id="weekdayPeriod" aria-label="Weekday analysis period" class="compact-select">
                     <option value="1y">Last 1Y</option>
                     <option value="3y" selected>Last 3Y</option>
                     <option value="5y">Last 5Y</option>
                     <option value="all">All (2008+)</option>
                   </select>
-                  <select id="weekdaySource" class="compact-select">
+                  <select id="weekdaySource" aria-label="Weekday price source" class="compact-select">
                     <option value="okq8_b2b" selected>OKQ8 list</option>
                     <option value="local_pump">Local pump</option>
                   </select>
@@ -594,8 +593,8 @@
                 <span class="muted-sm">Find cheapest stops along a drive (uses 2–3 HERE calls on demand)</span>
               </div>
               <form id="corridorForm" class="inline-form">
-                <input type="text" id="corrFrom" value="Halmstad" placeholder="From" required />
-                <input type="text" id="corrTo" value="Trollhättan" placeholder="To" required />
+                <input type="text" id="corrFrom" aria-label="Route origin" value="Halmstad" placeholder="From" required />
+                <input type="text" id="corrTo" aria-label="Route destination" value="Trollhättan" placeholder="To" required />
                 <button type="submit" class="btn btn-primary btn-sm">Find stops</button>
               </form>
               <div id="corridorMeta" class="muted-sm" style="margin-bottom:8px"></div>
@@ -1269,20 +1268,20 @@
             <div class="card">
               <div class="card-head"><h2 class="card-title">Fuel Price Drop Alerts</h2></div>
               <form id="alertForm" class="inline-form">
-                <select id="alertFuel">
+                <select id="alertFuel" aria-label="Alert fuel">
                   <option value="bensin_95">95 / E10</option>
                   <option value="diesel">Diesel</option>
                   <option value="e85">E85</option>
                   <option value="hvo100">HVO100</option>
                 </select>
-                <select id="alertType">
+                <select id="alertType" aria-label="Alert type">
                   <option value="drop_1d">1-day drop (kr/l)</option>
                   <option value="drop_nd">Multi-day drop (kr/l)</option>
                   <option value="threshold">Below price (kr/l)</option>
                 </select>
-                <input type="number" id="alertThreshold" class="hidden" placeholder="Target (kr/l)" step="0.05" min="10" max="40" />
-                <input type="number" id="alertDrop" placeholder="Drop (kr/l)" step="0.05" min="0.05" max="10" value="0.30" />
-                <input type="number" id="alertDays" class="hidden" placeholder="Days" step="1" min="2" max="14" value="3" style="width:74px" />
+                <input type="number" id="alertThreshold" aria-label="Target price" class="hidden" placeholder="Target (kr/l)" step="0.05" min="10" max="40" />
+                <input type="number" id="alertDrop" aria-label="Price drop" placeholder="Drop (kr/l)" step="0.05" min="0.05" max="10" value="0.30" />
+                <input type="number" id="alertDays" aria-label="Lookback days" class="hidden" placeholder="Days" step="1" min="2" max="14" value="3" style="width:74px" />
                 <button type="submit" class="btn btn-primary btn-sm">Add alert</button>
               </form>
               <div class="muted-sm" style="margin:6px 0 10px">
@@ -1369,10 +1368,6 @@
               <label class="field"><span>HERE monthly cap</span><input type="number" id="dsHereMonthly" min="0" max="10000" /></label>
               <label class="field"><span>Google monthly cap</span><input type="number" id="dsGoogleMonthly" min="0" max="5000" /></label>
               <label class="field"><span>Region cache TTL (h)</span><input type="number" id="dsTtlHours" min="1" max="168" /></label>
-              <label class="checkbox-row" style="grid-column:1 / -2">
-                <input type="checkbox" id="dsDailySweep" />
-                <span>Enable daily 9-tile Sweden HERE sweep (270 calls/mo) — <strong>keep OFF unless your HERE plan covers Fuel Prices free of charge</strong></span>
-              </label>
               <button type="submit" class="btn btn-primary btn-sm">Save budgets</button>
             </form>
           </div>
@@ -1590,8 +1585,8 @@
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js" crossorigin=""></script>
   <script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-annotation@3.1.0/dist/chartjs-plugin-annotation.min.js" crossorigin=""></script>
-  <script src="./static/app.js?v=14"></script>
-  <script src="./static/ownership.js?v=2"></script>
-  <script src="./static/sweden.js?v=1"></script>
+  <script src="./static/app.js?v=15"></script>
+  <script src="./static/ownership.js?v=3"></script>
+  <script src="./static/sweden.js?v=2"></script>
 </body>
 </html>

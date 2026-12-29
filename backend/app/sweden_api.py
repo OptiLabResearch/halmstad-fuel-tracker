@@ -39,7 +39,6 @@ def build_sweden_router(svc: Any, require_admin: Callable[..., None]) -> APIRout
 
     @router.get("/api/sweden/overview", tags=["sweden"])
     async def sweden_overview():
-        sw.sync_local_prices_into_sweden_layer()
         meta = sw.get_meta_summary()
         allowed, budget = sw.check_here_budget()
         return {
@@ -60,7 +59,6 @@ def build_sweden_router(svc: Any, require_admin: Callable[..., None]) -> APIRout
     async def sweden_regions(fuel: str = Query("bensin_95")):
         if fuel not in SWEDISH_FUEL_DISPLAY:
             fuel = "bensin_95"
-        sw.sync_local_prices_into_sweden_layer()
         items = sw.list_regions(fuel_type=fuel)
         return {"fuel": fuel, "count": len(items), "regions": items}
 
@@ -109,7 +107,6 @@ def build_sweden_router(svc: Any, require_admin: Callable[..., None]) -> APIRout
     ):
         if fuel not in SWEDISH_FUEL_DISPLAY:
             fuel = "bensin_95"
-        sw.sync_local_prices_into_sweden_layer()
         items = sw.list_stations(
             fuel_type=fuel,
             region_code=region_code,
@@ -197,7 +194,7 @@ def build_sweden_router(svc: Any, require_admin: Callable[..., None]) -> APIRout
 
         cfg = sw.get_source_settings()
         ttl_h = int(cfg["region_refresh_ttl_hours"])
-        ok_res, _, month, day = svc.db.try_reserve_quota("here_fuel", 1, limit=int(cfg["here_monthly_limit"]))
+        ok_res, reason, month, day = svc._reserve_for_provider(here_prov, 1)
         if not ok_res:
             _, b2 = sw.check_here_budget()
             return {
@@ -205,7 +202,7 @@ def build_sweden_router(svc: Any, require_admin: Callable[..., None]) -> APIRout
                 "quota_exhausted": True,
                 "scope": scope_key,
                 "label": label,
-                "message": b2["reason"] or "HERE monthly quota exhausted.",
+                "message": reason or b2["reason"] or "HERE budget exhausted.",
                 "here_budget": b2,
             }
 
@@ -265,10 +262,6 @@ def build_sweden_router(svc: Any, require_admin: Callable[..., None]) -> APIRout
         tomtom_month = svc.db.get_monthly_calls("tomtom_places")
         meta = sw.get_meta_summary()
 
-        # Cost estimates under strict zero-cost config
-        google_billable = max(0, google_month - 1000)
-        google_est_usd = round((google_billable / 1000.0) * 40.0, 2)
-
         sources = [
             {
                 "id": "here_fuel",
@@ -280,7 +273,7 @@ def build_sweden_router(svc: Any, require_admin: Callable[..., None]) -> APIRout
                 "month_calls": here_budget["month_calls"],
                 "monthly_limit": here_budget["monthly_limit"],
                 "remaining_month": here_budget["monthly_remaining"],
-                "estimated_cost_usd": 0.0 if src_cfg["zero_cost_mode"] else None,
+                "estimated_cost_usd": None,
                 "cost_note": "Verify plan in HERE Portal (billed from req #1 on standard Base Plan unless granted).",
                 "last_success_at": (usage.get("here_fuel") or {}).get("last_success_at"),
                 "status": "ok" if (allowed_h and not (usage.get("here_fuel") or {}).get("last_error")) else ("quota_capped" if not allowed_h else "error"),
@@ -295,8 +288,8 @@ def build_sweden_router(svc: Any, require_admin: Callable[..., None]) -> APIRout
                 "month_calls": google_month,
                 "monthly_limit": int(src_cfg["google_monthly_limit"]),
                 "remaining_month": max(0, int(src_cfg["google_monthly_limit"]) - google_month),
-                "estimated_cost_usd": google_est_usd,
-                "cost_note": "Free up to 1,000 Enterprise+Atmosphere calls/mo ($40/1k after). Kept local-only.",
+                "estimated_cost_usd": None,
+                "cost_note": "Check your billing plan and project usage. Calls shown here are local to TankKoll.",
                 "last_success_at": (usage.get("google_places") or {}).get("last_success_at"),
                 "status": "ok" if google_month < int(src_cfg["google_monthly_limit"]) else "quota_capped",
             },
@@ -374,13 +367,6 @@ def build_sweden_router(svc: Any, require_admin: Callable[..., None]) -> APIRout
     async def update_data_source_settings(payload: DataSourceSettingsIn):
         updates = payload.model_dump(exclude_unset=True)
         updated = sw.update_source_settings(updates)
-        # Keep runtime provider caps aligned cleanly
-        if "here_monthly_limit" in updates and updates["here_monthly_limit"] is not None:
-            svc.providers["here_fuel"].monthly_limit = int(updates["here_monthly_limit"])
-        if "google_monthly_limit" in updates and updates["google_monthly_limit"] is not None:
-            svc.providers["google_places"].monthly_limit = int(updates["google_monthly_limit"])
-        if "tomtom_monthly_limit" in updates and updates["tomtom_monthly_limit"] is not None:
-            svc.providers["tomtom_places"].monthly_limit = int(updates["tomtom_monthly_limit"])
         return {"settings": updated}
 
     return router

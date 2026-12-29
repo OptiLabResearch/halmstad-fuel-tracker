@@ -60,11 +60,12 @@ def _stats(xs: list[float]) -> dict[str, float]:
 
 
 def _friedman_df6(weeks_matrix: list[list[float]]) -> tuple[float, float]:
-    """Friedman test for 7 weekday columns across N complete weeks (exact tail for df=6)."""
+    """Friedman test for 7 weekday columns across N complete weeks (chi-square approximation with tie correction)."""
     n = len(weeks_matrix)
     k = 7
     if n < 5:
         return 0.0, 1.0
+    ties = 0
     rsums = [0.0] * k
     for row in weeks_matrix:
         indexed = sorted(enumerate(row), key=lambda x: x[1])
@@ -74,6 +75,8 @@ def _friedman_df6(weeks_matrix: list[list[float]]) -> tuple[float, float]:
             j = i
             while j + 1 < k and abs(indexed[j + 1][1] - indexed[i][1]) < 1e-9:
                 j += 1
+            group_size = j - i + 1
+            ties += group_size ** 3 - group_size
             avg_r = (i + j) / 2.0 + 1.0
             for t in range(i, j + 1):
                 ranks[indexed[t][0]] = avg_r
@@ -81,7 +84,12 @@ def _friedman_df6(weeks_matrix: list[list[float]]) -> tuple[float, float]:
         for d in range(k):
             rsums[d] += ranks[d]
     chi2 = (12.0 / (n * k * (k + 1))) * sum(rs * rs for rs in rsums) - 3.0 * n * (k + 1)
-    chi2 = max(0.0, chi2)
+    correction = 1 - ties / (n * (k ** 3 - k))
+    if correction <= 0:
+        return 0.0, 1.0
+    chi2 = max(0.0, chi2 / correction)
+    if n <= 10:
+        return round(chi2, 2), 1.0
     x = chi2 / 2.0
     p = math.exp(-x) * (1.0 + x + (x * x) / 2.0)
     return round(chi2, 2), p
@@ -462,7 +470,7 @@ def compute_weekday_stats(
         "to_date": sorted_ds[-1],
         "tank_size_l": tank_size_l,
         "friedman_chi2": chi2,
-        "friedman_p": round(p_fr, 4),
+        "friedman_p": round(p_fr, 4) if n_weeks > 10 else None,
         "significant": p_fr < 0.05,
         "max_spread_sek": round(spread, 4),
         "max_spread_tank_sek": spread_tank,

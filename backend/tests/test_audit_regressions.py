@@ -128,10 +128,10 @@ def test_patch_recalculates_and_rejects_invalid(tmp_path: Path):
 # --- H02: Atomic quota reservation ---
 def test_quota_concurrent_last_call(tmp_path: Path):
     db = Database(tmp_path / "quota.db")
-    cfg = Settings(data_dir=tmp_path, enable_scheduler=False, here_api_key="dummy-here", here_monthly_limit=500)
+    cfg = Settings(data_dir=tmp_path, enable_scheduler=False, here_api_key="dummy-here", here_monthly_limit=25)
     svc = FuelTrackerService(cfg, db=db)
-    # Seed 499 calls already used this month
-    db.try_reserve_quota("here_fuel", 499, limit=500)
+    # Seed 24 calls against both the daily and monthly cap
+    db.try_reserve_quota("here_fuel", 24, limit=25)
 
     async def fake_fetch(lat, lon, radius_m, client=None):
         await asyncio.sleep(0.05)
@@ -146,7 +146,7 @@ def test_quota_concurrent_last_call(tmp_path: Path):
         )
 
     r1, r2 = asyncio.run(run_both())
-    assert db.get_monthly_calls("here_fuel") == 500
+    assert db.get_monthly_calls("here_fuel") == 25
     assert sum(1 for r in (r1, r2) if r.ok) == 1
     assert sum(1 for r in (r1, r2) if r.skipped_reason) == 1
 
@@ -467,3 +467,31 @@ def test_refresh_endpoint_enforces_cooldown(tmp_path: Path):
         assert r2.json()["ok"] is False
         assert r2.json().get("cooldown_s", 0) > 0
 
+
+
+def test_vehicle_with_history_cannot_be_deleted_and_invalid_fill_rolls_back(tmp_path: Path):
+    cfg = Settings(data_dir=tmp_path, enable_scheduler=False)
+    app = create_app(cfg)
+    client = TestClient(app)
+    vehicle = client.post("/api/my-vehicles", json={"nickname": "Test", "make": "Volvo", "model": "V70", "fuel_type": "bensin_95"}).json()
+    vid = vehicle["id"]
+    fill = {"filled_at": "2025-12-31T23:30:00Z", "litres": 40, "total_paid_sek": 720}
+    assert client.post("/api/fuel-log", json={**fill, "vehicle_id": vid + 1}).status_code == 400
+    assert app.state.service.db.list_fill_ups() == []
+    entered = client.post("/api/fuel-log", json={**fill, "vehicle_id": vid})
+    assert entered.status_code == 200
+    assert client.delete(f"/api/my-vehicles/{vid}").status_code == 409
+    restarted = create_app(cfg)
+    assert restarted.state.service.db.list_fill_ups()[0]["vehicle_id"] == vid
+    assert restarted.state.service.ownership_db.list_expenses()[0]["expense_date"] == "2026-01-01"
+
+
+def test_owner_auth_covers_private_reads_and_downloads(tmp_path: Path):
+    client = TestClient(create_app(Settings(data_dir=tmp_path, enable_scheduler=False, admin_token="fixture-secret")))
+    for path in ("/", "/api/my-vehicles", "/api/ownership/expenses", "/api/fuel-log/export.csv", "/api/backup/full.zip"):
+        assert client.get(path).status_code == 401
+    assert client.get("/api/health/ready").status_code == 200
+    response = client.get("/api/my-vehicles", auth=("tankkoll", "fixture-secret"))
+    assert response.status_code == 200
+    assert response.headers["cache-control"] == "no-store"
+    assert client.get("/api/my-vehicles", headers={"Authorization": "Bearer fixture-secret"}).status_code == 200

@@ -105,7 +105,7 @@ Copy `.env.example` to `.env` and customize as needed. All variables have safe d
 | `FUEL_BIND_ADDR` | `127.0.0.1` | Host interface to bind (`0.0.0.0` for LAN access — consider `FUEL_ADMIN_TOKEN`). |
 | `FUEL_PORT` | `8792` | Host port mapped to container port `8792`. |
 | `FUEL_ROOT_PATH` | *(empty)* | Set e.g. `/fuel` when mounted under a reverse-proxy subpath. |
-| `FUEL_ADMIN_TOKEN` | *(empty)* | Optional bearer token guarding mutating API endpoints (`POST`/`PATCH`/`DELETE`). |
+| `FUEL_ADMIN_TOKEN` | *(empty)* | Optional owner password. When configured, the browser prompts for username `tankkoll` and this password. Automation can use the same value as a bearer token. Use HTTPS for remote access. |
 | `FUEL_ALLOWED_ORIGINS` | *(empty)* | Optional comma-separated CORS origins (not needed for same-origin UI). |
 | `FUEL_ORIGIN_LABEL` | `Halmstad` | Default home location label. |
 | `FUEL_ORIGIN_LAT` / `FUEL_ORIGIN_LON` | `56.6745` / `12.8578` | Default home coordinates. |
@@ -155,26 +155,18 @@ Full attribution & license details live in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_
 
 ## Persistent Storage, Updates & Backups
 
-All persistent state lives in a single SQLite WAL database at **`./data/fuel_tracker.db`**.
+Persistent state consists of the SQLite WAL database at **`./data/fuel_tracker.db`** and receipt files under **`./data/receipts/`**. Keep the data directory and SQLite sidecars writable by the application UID, including after host backup and inspection jobs.
 
 ### Backup
-- **From the UI:** Open **Settings** → **Download DB backup** (`GET /api/backup/db`). Uses SQLite's online backup API for a consistent snapshot.
-- **From the CLI:**
-  ```bash
-  curl -fsSL http://127.0.0.1:8792/api/backup/db -o fuel_tracker_backup.db
-  # With admin token enabled:
-  curl -fsSL -H "Authorization: Bearer $FUEL_ADMIN_TOKEN" \
-    http://127.0.0.1:8792/api/backup/db -o fuel_tracker_backup.db
-  ```
+
+Use **Download full backup** in Settings or `GET /api/backup/full.zip`. The archive contains a SQLite snapshot and its referenced receipts. Supply the owner credential when enabled. A DB-only download is available for database maintenance. Keep backups private and encrypted and record the time of the last verified restore.
 
 ### Restore
-```bash
-docker compose down
-cp fuel_tracker_backup.db ./data/fuel_tracker.db
-rm -f ./data/fuel_tracker.db-wal ./data/fuel_tracker.db-shm
-chown 1000:1000 ./data/fuel_tracker.db
-docker compose up -d
-```
+
+1. Stop the service and all external database clients.
+2. Preserve the existing data directory as a rollback copy, including any WAL and shared-memory files.
+3. Unpack a trusted full archive into a fresh data directory. Verify database integrity, referenced receipt files and UID 1000 ownership. Never combine a restored database with old SQLite sidecars.
+4. Start the service and check `/api/health/ready`, vehicle and expense totals, and receipt downloads. Rehearse on an isolated instance before replacing live data.
 
 ### Updating
 ```bash
@@ -254,7 +246,7 @@ docker compose exec tankkoll pytest /app/backend/tests/ -q
 - Runs as non-root `appuser` (UID `1000`) with `no-new-privileges:true` and binds to `127.0.0.1` by default.
 - Never stores secrets in Git or exposes API keys in API responses or logs.
 - Enforces strict outbound HTTPS allowlists for webhook delivery, benchmark sync, and remote vehicle catalog refreshes.
-- Set `FUEL_ADMIN_TOKEN` whenever exposing TankKoll beyond localhost or a private VPN.
+- Set `FUEL_ADMIN_TOKEN` for remote access and terminate TLS at a trusted proxy. With the token enabled, the application and private APIs require authentication. CLI and MCP can use a bearer token or the `X-TankKoll-Token` header. Keep the upstream port private.
 
 ---
 

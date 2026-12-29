@@ -74,6 +74,7 @@ class Settings(BaseSettings):
     # Optional security hardening (same-origin SPA needs no CORS by default)
     allowed_origins: str = ""
     admin_token: str = ""
+    root_path: str = ""
 
     # Outbound policy toggle (set false only in isolated tests using local mock servers)
     strict_outbound_urls: bool = True
@@ -87,11 +88,6 @@ class Settings(BaseSettings):
         if self.db_path:
             return self.db_path
         return self.data_dir / "fuel_tracker.db"
-
-    @property
-    def root_path(self) -> str:
-        import os
-        return os.environ.get("FUEL_ROOT_PATH", "")
 
 
 @lru_cache

@@ -580,7 +580,7 @@ def compute_ownership_overview(
                 # Overlap between ownership span and selected period
                 ov_lo = max(eff_lo, p_date)
                 ov_hi = min(eff_hi, t)
-                ov_days = max(0, (ov_hi - ov_lo).days + 1) if ov_hi >= ov_lo else 0
+                ov_days = max(0, (ov_hi - ov_lo).days) if ov_hi >= ov_lo else 0
                 period_v_dep = daily_dep * Decimal(ov_days)
                 dep_period += period_v_dep
                 dep_annual += annual_v_dep
@@ -615,38 +615,43 @@ def compute_ownership_overview(
             })
 
     # Distance driven (prefer actual odometer span inside period, fallback to estimated annual mileage)
-    odo_points: list[tuple[date, float]] = []
+    odo_by_vehicle: dict[int | None, list[tuple[date, float]]] = defaultdict(list)
     for f in fill_ups:
         if f.get("is_sample"):
             continue
-        if vehicle_id is not None and f.get("vehicle_id") not in (None, vehicle_id):
+        if vehicle_id is not None and f.get("vehicle_id") != vehicle_id:
             continue
         if f.get("odometer_km") is not None:
             fd = parse_date_safe(f.get("filled_at"))
             if fd and eff_lo <= fd <= eff_hi:
-                odo_points.append((fd, float(f["odometer_km"])))
+                odo_by_vehicle[f.get("vehicle_id")].append((fd, float(f["odometer_km"])))
     for m in maintenance_records:
-        if vehicle_id is not None and m.get("vehicle_id") not in (None, vehicle_id):
+        if vehicle_id is not None and m.get("vehicle_id") != vehicle_id:
             continue
         if m.get("odometer_km") is not None:
             md = parse_date_safe(m.get("service_date"))
             if md and eff_lo <= md <= eff_hi:
-                odo_points.append((md, float(m["odometer_km"])))
+                odo_by_vehicle[m.get("vehicle_id")].append((md, float(m["odometer_km"])))
     for e in in_range:
         if e.get("odometer_km") is not None and e.get("source_type") is None:
             ed = parse_date_safe(e.get("expense_date"))
             if ed:
-                odo_points.append((ed, float(e["odometer_km"])))
+                odo_by_vehicle[e.get("vehicle_id")].append((ed, float(e["odometer_km"])))
 
-    actual_km: float | None = None
-    if len(odo_points) >= 2:
-        odo_points.sort(key=lambda x: (x[0], x[1]))
-        span_km = odo_points[-1][1] - odo_points[0][1]
-        span_days = (odo_points[-1][0] - odo_points[0][0]).days
-        if span_km >= 50 and span_days >= 1:
-            # If the odometer span covers substantially less than the selected period, keep exact measured distance
-            # and clearly mark if annualized or scaled
-            actual_km = round(span_km, 1)
+    measured_spans: list[float] = []
+    participants = {v["id"] for v in scoped_vehicles} or set(odo_by_vehicle)
+    for vid in participants:
+        points = sorted(odo_by_vehicle.get(vid, ()))
+        if len(points) < 2:
+            continue
+        # A partial observation window cannot represent the whole expense period.
+        if (points[-1][0] - points[0][0]).days < max(1, period_days - 2):
+            continue
+        readings = [km for _, km in points]
+        if readings != sorted(readings) or readings[-1] - readings[0] < 50:
+            continue
+        measured_spans.append(readings[-1] - readings[0])
+    actual_km = sum(measured_spans) if participants and len(measured_spans) == len(participants) else None
 
     est_annual_km = sum(float(v.get("annual_distance_km") or 0.0) for v in scoped_vehicles)
     if est_annual_km <= 0:
@@ -655,7 +660,7 @@ def compute_ownership_overview(
     if actual_km is not None and actual_km > 0:
         distance_km = actual_km
         distance_basis = "actual_odometer"
-        distance_note = f"Based on {len(odo_points)} recorded odometer readings ({odo_points[0][1]:,.0f} → {odo_points[-1][1]:,.0f} km)."
+        distance_note = f"Based on odometer intervals for {len(measured_spans)} vehicle(s) covering the selected period."
     else:
         distance_km = round(est_annual_km * (period_days / 365.0), 1)
         distance_basis = "estimated_annual"
