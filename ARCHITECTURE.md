@@ -8,8 +8,8 @@ Tailscale Serve (/fuel/) -> FastAPI (8792) -> SQLite WAL (data/fuel_tracker.db)
                                |
           +--------------------+--------------------+
           |                    |                    |
-   HERE Fuel v3         Google Places (New)   bensinstation.nu
- (1 call, 4h, hist)    (4 circles, 4h, hist)  (list prices, 6h)
+ Google Places (New)   bensinstation.nu    HERE Fuel v3 (optional)
+(primary live, 4h)     (list prices, 6h)   (PAID, FUEL_HERE_ENABLED=false)
           |
    TomTom Search (24h, station discovery only; Fuel Prices API = HTTP 403)
    OSRM public router (cached road distances + route corridor midpoints)
@@ -48,7 +48,7 @@ Tailscale Serve (/fuel/) -> FastAPI (8792) -> SQLite WAL (data/fuel_tracker.db)
 ## Nationwide Swedish Fuel Price Coverage (`sweden_geo.py`, `sweden_coverage.py`, `sweden_api.py`)
 - **Open station directory:** ~3,415 Swedish `amenity=fuel` stations imported from OpenStreetMap Overpass (ODbL) into `se_stations`, mapped offline via pure-Python ray-casting point-in-polygon against bundled SCB/OKFSE GeoJSON (`swedish_regions.geojson`: 21 counties, `swedish_municipalities.geojson`: 290 municipalities).
 - **6-tier honest price resolution:** `reported`, `last_known`, `estimated` (only when `>= 3` recent `<= 48h` observations from `>= 2` distinct stations), `chain_reference`, `national_reference` (EU WOB), `unavailable`.
-- **Budget guard:** On-demand HERE Fuel v3 `bbox` queries (max 400 km × 400 km, `limit=2500`, `countryCode=SWE` filter) with TTL deduplication (`se_refresh_log`) and hard daily + monthly caps that auto-suspend calls before limits are exceeded. Scheduled 9-tile Sweden daily sweep (`270 calls/mo`) defaults to **OFF**.
+- **Budget & feature flag guard:** HERE Fuel Prices v3 is a **paid service** gated by `FUEL_HERE_ENABLED` (default `false`). When disabled, `HereFuelProvider.is_configured()` is `false`, `fetch()`/`fetch_bbox()` short-circuit before any HTTP call, scheduler polling/startup/manual refresh/remote lookup/corridor/Sweden refresh/CLI/MCP paths skip HERE, and HERE-specific UI controls are hidden. Previously collected HERE rows remain intact and attributed. To reactivate without code changes, set `FUEL_HERE_ENABLED=true`, inject `HERE_API`, and restart. When enabled, on-demand HERE `bbox` queries (max 400 km × 400 km, `limit=2500`, `countryCode=SWE` filter) use TTL deduplication (`se_refresh_log`) and hard daily + monthly caps; the scheduled 9-tile Sweden daily sweep (`270 calls/mo`) defaults to **OFF**.
 
 ## Core Engines
 1. **Station Matching (`matcher.py`):** Exact provider ID match first, then brand + proximity (`<= 180 m`) / address match. Active DB cropped to `<= 25 km` from Halmstad center.

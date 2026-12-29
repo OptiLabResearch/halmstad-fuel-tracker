@@ -9,6 +9,7 @@
     selectedRegion: null,
     selectedMuni: null,
     overview: null,
+    hereEnabled: false,
     regions: [],
     municipalities: [],
     map: null,
@@ -62,6 +63,7 @@
     if (fuel !== seState.fuel) return;
     if (overview.status === "fulfilled") {
       seState.overview = overview.value;
+      seState.hereEnabled = !!overview.value.here_enabled;
       renderNationalKpis(overview.value);
       updateRefreshButton();
     }
@@ -84,8 +86,18 @@
   function renderNationalKpis(ov) {
     const cov = ov.coverage || {};
     const hb = ov.here_budget || {};
-    document.getElementById("seCoverageMeta").textContent =
-      `${cov.total_stations || 0} OSM stations · ${cov.priced_stations || 0} priced · HERE budget: ${hb.monthly_remaining ?? 0}/${hb.monthly_limit ?? 0} mo left`;
+    const hereEnabled = !!ov.here_enabled;
+    const baseMeta = `${cov.total_stations || 0} OSM stations · ${cov.priced_stations || 0} priced`;
+    document.getElementById("seCoverageMeta").textContent = hereEnabled
+      ? `${baseMeta} · HERE budget: ${hb.monthly_remaining ?? 0}/${hb.monthly_limit ?? 0} mo left`
+      : baseMeta;
+
+    const attrEl = document.getElementById("seAttribution");
+    if (attrEl) {
+      attrEl.textContent = hereEnabled
+        ? "Stations: © OpenStreetMap contributors (ODbL) · Boundaries: SCB / Lantmäteriet via okfse/sweden-geojson · National avg: EU Weekly Oil Bulletin (CC BY 4.0) · Live prices: HERE Fuel Prices v3. National averages are never labeled as municipal averages."
+        : "Stations: © OpenStreetMap contributors (ODbL) · Boundaries: SCB / Lantmäteriet via okfse/sweden-geojson · National avg: EU Weekly Oil Bulletin (CC BY 4.0) · Local pump prices: Google Places API (New); historical HERE data attributed where stored. National averages are never labeled as municipal averages.";
+    }
 
     const refs = ov.national_references || {};
     const order = ["bensin_95", "diesel", "bensin_98", "e85", "hvo100"];
@@ -216,9 +228,16 @@
   function updateRefreshButton() {
     const btn = document.getElementById("seRefreshLiveBtn");
     if (!btn) return;
+    const hereEnabled = !!seState.overview?.here_enabled;
+    btn.classList.toggle("hidden", !hereEnabled);
+    if (!hereEnabled) {
+      btn.disabled = true;
+      return;
+    }
     const hb = seState.overview?.here_budget || {};
     const hasSel = !!(seState.selectedRegion || seState.selectedMuni);
     btn.disabled = !hasSel || !hb.allowed;
+    btn.title = "Fetch live pump prices for selected county or municipality (1 HERE API call)";
     if (!hasSel) {
       btn.textContent = "Select county/muni to refresh";
     } else if (!hb.allowed) {
@@ -245,8 +264,10 @@
     const banner = document.getElementById("seRefreshBanner");
     if (d.refresh_cache) {
       banner.textContent = `Last live HERE refresh: ${fmtDateTime(d.refresh_cache.fetched_at)} (${d.refresh_cache.priced_count}/${d.refresh_cache.station_count} priced)${d.refresh_cache.is_fresh ? " · cached inside TTL" : ""}`;
-    } else {
+    } else if (seState.overview?.here_enabled) {
       banner.textContent = titleObj ? "No live HERE bbox refresh cached for this area yet. Showing local/chain/national references honestly." : "";
+    } else {
+      banner.textContent = titleObj ? "Showing local, chain, and national reference prices." : "";
     }
 
     const tbody = document.getElementById("seStationRows");
@@ -295,8 +316,14 @@
       }).join("");
 
       const cfg = d.settings || {};
-      document.getElementById("dsHereDaily").value = cfg.here_daily_limit ?? 25;
-      document.getElementById("dsHereMonthly").value = cfg.here_monthly_limit ?? 450;
+      const hereEnabled = !!d.here_enabled;
+      seState.hereEnabled = hereEnabled;
+      document.getElementById("dsHereDailyWrap")?.classList.toggle("hidden", !hereEnabled);
+      document.getElementById("dsHereMonthlyWrap")?.classList.toggle("hidden", !hereEnabled);
+      if (hereEnabled) {
+        document.getElementById("dsHereDaily").value = cfg.here_daily_limit ?? 25;
+        document.getElementById("dsHereMonthly").value = cfg.here_monthly_limit ?? 450;
+      }
       document.getElementById("dsGoogleMonthly").value = cfg.google_monthly_limit ?? 800;
       document.getElementById("dsTtlHours").value = cfg.region_refresh_ttl_hours ?? 6;
     } catch (err) {
@@ -374,14 +401,17 @@
     document.getElementById("dsSettingsForm")?.addEventListener("submit", async (e) => {
       e.preventDefault();
       try {
+        const body = {
+          google_monthly_limit: Number(document.getElementById("dsGoogleMonthly").value),
+          region_refresh_ttl_hours: Number(document.getElementById("dsTtlHours").value),
+        };
+        if (seState.hereEnabled) {
+          body.here_daily_limit = Number(document.getElementById("dsHereDaily").value);
+          body.here_monthly_limit = Number(document.getElementById("dsHereMonthly").value);
+        }
         await api("/api/data-sources/settings", {
           method: "PATCH",
-          body: JSON.stringify({
-            here_daily_limit: Number(document.getElementById("dsHereDaily").value),
-            here_monthly_limit: Number(document.getElementById("dsHereMonthly").value),
-            google_monthly_limit: Number(document.getElementById("dsGoogleMonthly").value),
-            region_refresh_ttl_hours: Number(document.getElementById("dsTtlHours").value),
-          }),
+          body: JSON.stringify(body),
         });
         showToast("API budgets saved");
         loadDataSourceBudgets();

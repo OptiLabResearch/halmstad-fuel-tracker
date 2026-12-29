@@ -40,18 +40,36 @@ def build_sweden_router(svc: Any, require_admin: Callable[..., None]) -> APIRout
     @router.get("/api/sweden/overview", tags=["sweden"])
     def sweden_overview():
         meta = sw.get_meta_summary()
-        allowed, budget = sw.check_here_budget(svc.providers["here_fuel"].monthly_limit)
+        here_enabled = bool(svc.settings.here_enabled)
+        if here_enabled:
+            allowed, budget = sw.check_here_budget(svc.providers["here_fuel"].monthly_limit)
+            here_budget = {**budget, "enabled": True, "allowed": allowed}
+            live_attr = "HERE Fuel Prices API v3 (on-demand within strict budget)"
+        else:
+            here_budget = {
+                "enabled": False,
+                "allowed": False,
+                "today_calls": 0,
+                "daily_limit": 0,
+                "month_calls": 0,
+                "monthly_limit": 0,
+                "daily_remaining": 0,
+                "monthly_remaining": 0,
+                "reason": None,
+            }
+            live_attr = "Google Places API (New) (local pump prices); previously collected HERE data attributed where stored"
         return {
+            "here_enabled": here_enabled,
             "national_references": sw.get_national_references(),
             "fuels": SWEDISH_FUEL_DISPLAY,
             "coverage": meta,
-            "here_budget": {**budget, "allowed": allowed},
+            "here_budget": here_budget,
             "settings": sw.get_source_settings(),
             "attribution": {
                 "stations": "© OpenStreetMap contributors (ODbL)",
                 "boundaries": "SCB / Lantmäteriet via okfse/sweden-geojson",
                 "national_avg": "EU Weekly Oil Bulletin via fuel-prices.eu (CC BY 4.0)",
-                "live_prices": "HERE Fuel Prices API v3 (on-demand within strict budget)",
+                "live_prices": live_attr,
             },
         }
 
@@ -139,6 +157,13 @@ def build_sweden_router(svc: Any, require_admin: Callable[..., None]) -> APIRout
 
     @router.post("/api/sweden/refresh-region", tags=["sweden"], dependencies=[Depends(require_admin)])
     async def refresh_region_live(payload: RefreshRegionIn):
+        if not svc.settings.here_enabled:
+            return {
+                "ok": False,
+                "disabled": True,
+                "here_enabled": False,
+                "message": "Live regional refresh is unavailable because HERE Fuel Prices is disabled (FUEL_HERE_ENABLED=false).",
+            }
         if not payload.region_code and not payload.municipality_code:
             raise HTTPException(status_code=400, detail="Provide either region_code or municipality_code.")
 
@@ -256,7 +281,7 @@ def build_sweden_router(svc: Any, require_admin: Callable[..., None]) -> APIRout
     def get_data_source_settings():
         src_cfg = sw.get_source_settings()
         usage = svc.db.get_usage_summary()
-        allowed_h, here_budget = sw.check_here_budget(svc.providers["here_fuel"].monthly_limit)
+        here_enabled = bool(svc.settings.here_enabled)
         google_today = sw.get_provider_today_calls("google_places")
         google_month = svc.db.get_monthly_calls("google_places")
         google_cap, google_daily = svc.effective_provider_budget(svc.providers["google_places"])
@@ -264,8 +289,10 @@ def build_sweden_router(svc: Any, require_admin: Callable[..., None]) -> APIRout
         tomtom_month = svc.db.get_monthly_calls("tomtom_places")
         meta = sw.get_meta_summary()
 
-        sources = [
-            {
+        sources = []
+        if here_enabled:
+            allowed_h, here_budget = sw.check_here_budget(svc.providers["here_fuel"].monthly_limit)
+            sources.append({
                 "id": "here_fuel",
                 "name": "HERE Fuel Prices v3",
                 "kind": "Live pump prices (on-demand bbox)",
@@ -276,14 +303,15 @@ def build_sweden_router(svc: Any, require_admin: Callable[..., None]) -> APIRout
                 "monthly_limit": here_budget["monthly_limit"],
                 "remaining_month": here_budget["monthly_remaining"],
                 "estimated_cost_usd": None,
-                "cost_note": "Check your HERE billing plan. Local quotas do not guarantee free usage.",
+                "cost_note": "Paid service. Check your HERE billing plan. Local quotas do not guarantee free usage.",
                 "last_success_at": (usage.get("here_fuel") or {}).get("last_success_at"),
                 "status": "ok" if (allowed_h and not (usage.get("here_fuel") or {}).get("last_error")) else ("quota_capped" if not allowed_h else "error"),
-            },
+            })
+        sources.extend([
             {
                 "id": "google_places",
                 "name": "Google Places API (New)",
-                "kind": "Live pump prices (local only, 20/call)",
+                "kind": "Primary live pump prices (local only, 20/call)",
                 "configured": svc.providers["google_places"].is_configured(),
                 "today_calls": google_today,
                 "daily_limit": google_daily,
@@ -355,13 +383,14 @@ def build_sweden_router(svc: Any, require_admin: Callable[..., None]) -> APIRout
                 "last_success_at": (usage.get("tomtom_places") or {}).get("last_success_at"),
                 "status": "ok",
             },
-        ]
+        ])
 
         return {
+            "here_enabled": here_enabled,
             "settings": src_cfg,
             "sources": sources,
             "sweden_tile_count": len(SWEDEN_HERE_TILES),
-            "sweden_daily_sweep_monthly_calls": len(SWEDEN_HERE_TILES) * 30,
+            "sweden_daily_sweep_monthly_calls": len(SWEDEN_HERE_TILES) * 30 if here_enabled else 0,
             "coverage": meta,
         }
 

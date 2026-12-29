@@ -12,7 +12,7 @@ Works **out of the box with zero API keys** using free, open datasets. Add optio
 
 - **Live Station Map & Overview**
   - Interactive Leaflet map with color-coded price pills (light & dark mode, responsive mobile drawer menu).
-  - Multi-provider matching & deduplication across **HERE Fuel Prices API v3**, **Google Places API (New)**, **TomTom Search** (discovery), and **bensinstation.nu** (recommended chain list prices).
+  - Multi-provider matching & deduplication across **Google Places API (New)** (primary live pump prices), **TomTom Search** (discovery), **bensinstation.nu** (recommended chain list prices), and optional **HERE Fuel Prices API v3** (paid service, disabled by default via `FUEL_HERE_ENABLED=false`).
   - Searchable Sweden city picker (rate-limited Nominatim) + one-tap **Use my current location** (browser GPS + reverse geocoding over HTTPS).
   - Cached **OSRM** road distances and route corridor lookups.
 - **My Vehicle & Detour Calculator**
@@ -105,7 +105,8 @@ Copy `.env.example` to `.env` and customize as needed. All variables have safe d
 | `FUEL_BENSINSTATION_CITY` | `Halmstad` | City slug on `bensinstation.nu` (e.g. `Stockholm`, `Goteborg`, `Malmo`, or empty to disable). |
 | `FUEL_TANK_SIZE_L` | `60.0` | Default tank size (litres). |
 | `FUEL_CONSUMPTION_L_PER_100KM` | `7.5` | Default fuel consumption (L/100 km). |
-| `HERE_API` *(or `HERE_API_KEY`)* | *(empty)* | Optional HERE Fuel Prices API v3 key. |
+| `FUEL_HERE_ENABLED` | `false` | Explicit feature flag for HERE Fuel Prices v3 (**paid service**). When `false`, zero HERE requests can occur even if `HERE_API` is set, and HERE-specific UI controls are hidden. |
+| `HERE_API` *(or `HERE_API_KEY`)* | *(empty)* | Optional HERE Fuel Prices API v3 key (only used when `FUEL_HERE_ENABLED=true`). |
 | `GOOGLE_MAPS_API_KEY` | *(empty)* | Optional Google Places API (New) key. |
 | `TOMTOM_API_KEY` | *(empty)* | Optional TomTom Search API key (station discovery only). |
 | `FUEL_HERE_MONTHLY_LIMIT` | `500` | Hard monthly local call cap for HERE. |
@@ -135,8 +136,8 @@ See [`.env.example`](.env.example) for polling intervals and cooldown settings.
 | Frankfurter / Riksbanken SWEA | No | Free | Daily USD/SEK FX rate. |
 | `bensinstation.nu` | No | Free | Recommended chain list prices per Swedish city. |
 | OpenStreetMap Nominatim & OSRM | No | Free | Geocoding (1 req/s rate limit), reverse GPS & road routing. |
-| **HERE Fuel Prices API v3** | Yes (`HERE_API`) | Freemium | Live Diesel, HVO100 & petrol station prices. |
-| **Google Places API (New)** | Yes (`GOOGLE_MAPS_API_KEY`) | Freemium | Broad 95/98/E85 pump prices. **Review Google Terms** before enabling `FUEL_GOOGLE_STORE_HISTORY`. |
+| **Google Places API (New)** | Yes (`GOOGLE_MAPS_API_KEY`) | Freemium | Primary live pump price provider (95/98/E85 coverage). Respects `FUEL_GOOGLE_MONTHLY_LIMIT`. **Review Google Terms** before enabling `FUEL_GOOGLE_STORE_HISTORY`. |
+| **HERE Fuel Prices API v3** | Yes (`HERE_API` + `FUEL_HERE_ENABLED=true`) | **Paid service** | Disabled by default to prevent charges. Historical HERE data already stored remains attributed where shown. |
 | **TomTom Search API** | Yes (`TOMTOM_API_KEY`) | Freemium | Station discovery only. |
 | **Google AI Studio (Gemini Flash)** *(optional)* | Yes (`GEMINI_API_KEY`) | Free tier / low cost | Optional Fuel Log photo OCR (pump, receipt, app screenshot, dashboard). Images are resized client-side and processed in memory only — never saved to disk. Free-tier inputs may be reviewed by Google per their terms. |
 
@@ -231,7 +232,14 @@ docker run --rm --network none -e FUEL_ENABLE_SCHEDULER=false tankkoll:test
   ```
   *(Avoid opening the live `./data/fuel_tracker.db` directly as `root` on the host, which can leave root-owned `-wal`/`-shm` files.)*
 - **No station-level pump prices appear:**
-  Without `HERE_API` or `GOOGLE_MAPS_API_KEY`, TankKoll still shows `bensinstation.nu` chain list prices, 20+ years of historical benchmarks, My Vehicle, Discounts, and Fuel Log. Add at least one API key in `.env` and restart for station-level prices.
+  Without `GOOGLE_MAPS_API_KEY` (or optional `HERE_API` with `FUEL_HERE_ENABLED=true`), TankKoll still shows `bensinstation.nu` chain list prices, 20+ years of historical benchmarks, My Vehicle, Discounts, and Fuel Log. Add `GOOGLE_MAPS_API_KEY` in `.env` (or your runtime secret injector) and restart for live station-level prices.
+- **Reactivating HERE Fuel Prices (paid service):**
+  HERE Fuel Prices API v3 is preserved in the backend and disabled by default (`FUEL_HERE_ENABLED=false`) so zero HERE API calls or charges occur even if an API key is present. To reactivate without code changes:
+  1. Ensure you have an active **paid** HERE Fuel Prices billing plan and budget alert.
+  2. Set `FUEL_HERE_ENABLED=true` and provide `HERE_API` (or `HERE_API_KEY`) at runtime (e.g. in `.env`, `docker-compose.override.yml`, or your secret injector such as Infisical).
+  3. Rebuild/restart the container (`docker compose up -d --build`).
+  4. Verify in **Settings → Data Sources & API Usage** that HERE controls, quota caps, Sweden regional live refresh, and Route Corridor Lookup reappear automatically.
+  To disable again, set `FUEL_HERE_ENABLED=false`, remove `HERE_API` from runtime configuration, and restart.
 - **History chart is empty right after first start:**
   The initial background benchmark sync takes ~15–30 seconds. Check `docker compose logs tankkoll` or click **Sync** inside the **History** tab.
 - **GPS button says permission denied or unavailable:**

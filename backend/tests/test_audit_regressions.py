@@ -128,7 +128,7 @@ def test_patch_recalculates_and_rejects_invalid(tmp_path: Path):
 # --- H02: Atomic quota reservation ---
 def test_quota_concurrent_last_call(tmp_path: Path):
     db = Database(tmp_path / "quota.db")
-    cfg = Settings(data_dir=tmp_path, enable_scheduler=False, here_api_key="dummy-here", here_monthly_limit=25)
+    cfg = Settings(data_dir=tmp_path, enable_scheduler=False, here_enabled=True, here_api_key="dummy-here", here_monthly_limit=25)
     svc = FuelTrackerService(cfg, db=db)
     # Seed 24 calls against both the daily and monthly cap
     db.try_reserve_quota("here_fuel", 24, limit=25)
@@ -374,7 +374,7 @@ def test_here_skips_malformed_price_and_tomtom_search_only():
         ]
     }
     mock_here = httpx.Response(200, json=here_payload)
-    p_here = HereFuelProvider("dummy-here")
+    p_here = HereFuelProvider("dummy-here", enabled=True)
     with patch.object(httpx.AsyncClient, "get", new=AsyncMock(return_value=mock_here)):
         res = asyncio.run(p_here.fetch(56.67, 12.85, 5000))
     assert res.ok is True
@@ -414,7 +414,7 @@ def test_backup_endpoint_cleans_temp_file(tmp_path: Path):
 
 # --- M10: Remote lookup computes per-fuel discounts ---
 def test_remote_lookup_per_fuel_discounts(tmp_path: Path):
-    cfg = Settings(data_dir=tmp_path, enable_scheduler=False, here_api_key="dummy", google_maps_api_key="")
+    cfg = Settings(data_dir=tmp_path, enable_scheduler=False, here_enabled=True, here_api_key="dummy", google_maps_api_key="")
     db = Database(tmp_path / "rem.db")
     svc = FuelTrackerService(cfg, db=db)
     st = StationCandidate(

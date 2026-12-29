@@ -35,12 +35,13 @@ class HereFuelProvider(FuelProvider):
     price_kind = "pump"
     tos_note = "Real-time pump prices via HERE Fuel Prices v3. Hard monthly quota cap enabled."
 
-    def __init__(self, api_key: str, monthly_limit: int = 500) -> None:
+    def __init__(self, api_key: str, monthly_limit: int = 500, enabled: bool = False) -> None:
         self.api_key = api_key
         self.monthly_limit = monthly_limit
+        self.enabled = bool(enabled)
 
     def is_configured(self) -> bool:
-        return bool(self.api_key)
+        return bool(self.enabled and self.api_key)
 
     def _parse_stations(
         self,
@@ -141,7 +142,13 @@ class HereFuelProvider(FuelProvider):
         client: httpx.AsyncClient | None = None,
     ) -> ProviderFetchResult:
         """Bulk geographic bbox query (HERE max 400 km × 400 km, up to 2,500 stations/call)."""
-        if not self.is_configured():
+        if not self.enabled:
+            return ProviderFetchResult(
+                provider=self.name,
+                ok=False,
+                skipped_reason="HERE Fuel Prices disabled (FUEL_HERE_ENABLED=false)",
+            )
+        if not self.api_key:
             return ProviderFetchResult(provider=self.name, ok=False, error="HERE_API missing")
         url = "https://fuel.hereapi.com/v3/stations"
         params = {
@@ -192,7 +199,13 @@ class HereFuelProvider(FuelProvider):
     async def fetch(
         self, lat: float, lon: float, radius_m: int, client: httpx.AsyncClient | None = None
     ) -> ProviderFetchResult:
-        if not self.is_configured():
+        if not self.enabled:
+            return ProviderFetchResult(
+                provider=self.name,
+                ok=False,
+                skipped_reason="HERE Fuel Prices disabled (FUEL_HERE_ENABLED=false)",
+            )
+        if not self.api_key:
             return ProviderFetchResult(provider=self.name, ok=False, error="HERE_API missing")
 
         url = "https://fuel.hereapi.com/v3/stations"

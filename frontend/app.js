@@ -360,6 +360,8 @@ function renderMapMarkers(stations) {
 async function loadDashboard() {
   const d = await api("/api/dashboard");
   state.dashboard = d;
+  const hereEnabled = !!d.settings?.here_enabled;
+  document.getElementById("corridorCard")?.classList.toggle("hidden", !hereEnabled);
 
   setOriginLabels(d.origin.label);
   document.getElementById("originHint").textContent = `Distance from ${d.origin.label}`;
@@ -1388,6 +1390,7 @@ async function loadSavings() {
 /* Settings & Data Sources View */
 async function loadSettingsAndProviders() {
   const pData = await api("/api/providers");
+  document.getElementById("corridorCard")?.classList.toggle("hidden", !pData.here_enabled);
   document.getElementById("providersGrid").innerHTML = pData.providers
     .map((p) => {
       const statusCls = !p.configured ? "status-warn" : p.last_error ? "status-err" : p.provides_prices ? "status-ok" : "status-warn";
@@ -2034,6 +2037,11 @@ function bindEvents() {
     });
     if (!res.ok) {
       document.getElementById("corridorMeta").textContent = res.error || "Route lookup failed.";
+      return;
+    }
+    if (res.here_enabled === false) {
+      document.getElementById("corridorMeta").textContent = res.coverage_note || "Route corridor pricing is currently unavailable.";
+      document.getElementById("corridorResults").innerHTML = "";
       return;
     }
     document.getElementById("corridorMeta").textContent = `${res.from} → ${res.to} · ${res.route_km} km (${res.route_distance_source || "osrm"}) · ${res.stations.length} stops · ${res.here_calls} HERE calls. ${res.coverage_note || ""}`;

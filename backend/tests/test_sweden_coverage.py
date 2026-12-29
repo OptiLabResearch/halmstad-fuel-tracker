@@ -19,13 +19,14 @@ from app.sweden_coverage import (
 from app.sweden_geo import SwedenGeoIndex
 
 
-def _make_client(tmp_path: Path) -> TestClient:
+def _make_client(tmp_path: Path, *, here_enabled: bool = True) -> TestClient:
     cfg = Settings(
         data_dir=tmp_path,
         db_path=tmp_path / "test_sweden.db",
         enable_scheduler=False,
         seed_sample_data=False,
         strict_outbound_urls=False,
+        here_enabled=here_enabled,
         here_api_key="test-key",
     )
     db = Database(cfg.db_path)

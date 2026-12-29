@@ -37,6 +37,9 @@ class Settings(BaseSettings):
     here_monthly_limit: int = 500
     tomtom_monthly_limit: int = 200
 
+    # Explicit opt-in flag for HERE Fuel Prices v3 (paid service; disabled by default)
+    here_enabled: bool = False
+
     # Optional regional overrides for bensinstation.nu recommended chain list prices
     # (Swedish city slug, e.g. "Halmstad", "Stockholm", "Goteborg", "Malmo"; empty to disable)
     bensinstation_city: str = "Halmstad"

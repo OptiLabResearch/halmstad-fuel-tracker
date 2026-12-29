@@ -375,7 +375,7 @@
                 </div>
                 <div class="filters">
                   <input type="text" id="seStationSearch" placeholder="Search station or brand…" style="width:185px" aria-label="Search Swedish stations" />
-                  <button type="button" class="btn btn-primary btn-sm" id="seRefreshLiveBtn" disabled title="Fetch live pump prices for selected county or municipality (1 HERE API call)">Refresh live prices</button>
+                  <button type="button" class="btn btn-primary btn-sm hidden" id="seRefreshLiveBtn" disabled title="Fetch live pump prices for selected county or municipality">Refresh live prices</button>
                 </div>
               </div>
               <div id="seRefreshBanner" class="muted-sm" style="margin-bottom:8px"></div>
@@ -585,7 +585,7 @@
               </div>
             </div>
 
-            <div class="card" style="margin-top:14px">
+            <div class="card hidden" id="corridorCard" style="margin-top:14px">
               <div class="card-head">
                 <h2 class="card-title">Route Corridor Lookup</h2>
                 <span class="muted-sm">Find cheapest stops along a drive (uses 2–3 HERE calls on demand)</span>
@@ -1363,8 +1363,8 @@
             </div>
             <p class="muted-sm">Caps apply to this installation. The deployment ceiling can lower a saved monthly cap.</p>
             <form id="dsSettingsForm" class="form-grid" style="align-items:end">
-              <label class="field"><span>HERE daily cap</span><input type="number" id="dsHereDaily" min="0" max="500" /></label>
-              <label class="field"><span>HERE monthly cap</span><input type="number" id="dsHereMonthly" min="0" max="10000" /></label>
+              <label class="field hidden" id="dsHereDailyWrap"><span>HERE daily cap</span><input type="number" id="dsHereDaily" min="0" max="500" /></label>
+              <label class="field hidden" id="dsHereMonthlyWrap"><span>HERE monthly cap</span><input type="number" id="dsHereMonthly" min="0" max="10000" /></label>
               <label class="field"><span>Google monthly cap</span><input type="number" id="dsGoogleMonthly" min="0" max="5000" /></label>
               <label class="field"><span>Region cache TTL (h)</span><input type="number" id="dsTtlHours" min="1" max="168" /></label>
               <button type="submit" class="btn btn-primary btn-sm">Save budgets</button>
@@ -1584,8 +1584,8 @@
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha384-cxOPjt7s7Iz04uaHJceBmS+qpjv2JkIHNVcuOrM+YHwZOmJGBXI00mdUXEq65HTH" crossorigin="anonymous"></script>
   <template class="chart-library" data-src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js" data-integrity="sha384-NrKB+u6Ts6AtkIhwPixiKTzgSKNblyhlk0Sohlgar9UHUBzai/sgnNNWWd291xqt"></template>
   <template class="chart-library" data-src="https://cdn.jsdelivr.net/npm/chartjs-plugin-annotation@3.1.0/dist/chartjs-plugin-annotation.min.js" data-integrity="sha384-3N9GHhCtN3CQef6tNfqgZlv7sQLYIkcChN+uaTZ7xVdzKYp/SjBNPxa92+hM7EAY"></template>
-  <script src="./static/app.js?v=16"></script>
+  <script src="./static/app.js?v=17"></script>
   <script src="./static/ownership.js?v=4"></script>
-  <script src="./static/sweden.js?v=3"></script>
+  <script src="./static/sweden.js?v=4"></script>
 </body>
 </html>

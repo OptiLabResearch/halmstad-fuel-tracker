@@ -568,7 +568,7 @@ def create_app(
 
     @application.get("/api/providers", tags=["providers"])
     async def providers():
-        return {"providers": svc.get_provider_status()}
+        return {"providers": svc.get_provider_status(), "here_enabled": bool(cfg.here_enabled)}
 
     @application.post("/api/refresh", tags=["providers"], dependencies=[Depends(require_admin)])
     async def refresh():

@@ -18,7 +18,7 @@ Guide for AI agents and contributors working on this repository. Keep changes mi
 ## Key Conventions
 - **Keep the landing Overview clean:** No API call counters or provider status banners on the Overview table. Provider quotas live in the **Settings** tab.
 - **Units & language:** English UI with Swedish units: **SEK**, **km**, **L**, **`kr/l`**, **`L/10km`**. Keep `consumption_l_per_100km` in backend API for compatibility.
-- **Hard local quota caps:** Defaults `GOOGLE=800/mo`, `HERE=500/mo`, `TOMTOM=200/mo`. Do not remove the startup fetch guard in `_scheduler_loop()`.
+- **Hard local quota caps & feature flags:** `FUEL_HERE_ENABLED` defaults to `false` (HERE Fuel Prices is a paid service; zero HERE calls allowed when disabled). Google Places is the primary live pump price provider. Defaults `GOOGLE=800/mo`, `HERE=500/mo`, `TOMTOM=200/mo`. Do not remove the startup fetch guard in `_scheduler_loop()`.
 - **Cache busting:** Middleware sets `Cache-Control: no-cache, must-revalidate` on `/static/`. Bump `?v=` query strings in `frontend/index.html` when changing frontend assets.
 - **Data separation:** Never mix B2B list prices or EU WOB averages into local `price_history`. Keep `vehicle_catalog` strictly decoupled from `user_vehicles` (use deterministic `catalog_key`).
 - **Discounts:** Seed rules live in `backend/data/discounts.json`; never invent unverified discount rates. Use `Europe/Stockholm` for campaign expiration.

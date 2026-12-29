@@ -153,7 +153,11 @@ class FuelTrackerService:
         self.settings = settings
         self.db = db or Database(settings.resolved_db_path)
         self.providers: dict[str, FuelProvider] = {
-            "here_fuel": HereFuelProvider(settings.here_api_key, settings.here_monthly_limit),
+            "here_fuel": HereFuelProvider(
+                settings.here_api_key,
+                settings.here_monthly_limit,
+                enabled=settings.here_enabled,
+            ),
             "google_places": GooglePlacesProvider(
                 settings.google_maps_api_key,
                 settings.google_monthly_limit,
@@ -488,6 +492,7 @@ class FuelTrackerService:
             data["webhook_configured"] = bool(raw_webhook)
             data["webhook_host"] = url_host_label(raw_webhook)
             data["telegram_configured"] = self.is_telegram_configured()
+            data["here_enabled"] = bool(self.settings.here_enabled)
         return data
 
     def update_user_settings(self, updates: dict[str, Any]) -> dict[str, Any]:
@@ -537,6 +542,8 @@ class FuelTrackerService:
         return monthly, daily
 
     def _reserve_for_provider(self, provider: FuelProvider, calls: int) -> tuple[bool, str | None, str, str]:
+        if provider.name == "here_fuel" and not self.settings.here_enabled:
+            return False, "HERE Fuel Prices disabled (FUEL_HERE_ENABLED=false)", "", ""
         if not provider.is_configured():
             return False, "API key missing", "", ""
         monthly, daily = self.effective_provider_budget(provider)
@@ -551,6 +558,12 @@ class FuelTrackerService:
         provider = self.providers.get(name)
         if not provider:
             return ProviderFetchResult(provider=name, ok=False, error="unknown_provider")
+        if name == "here_fuel" and not self.settings.here_enabled:
+            return ProviderFetchResult(
+                provider=name,
+                ok=False,
+                skipped_reason="HERE Fuel Prices disabled (FUEL_HERE_ENABLED=false)",
+            )
         est_calls = (
             len(
                 build_search_circles(
@@ -837,9 +850,9 @@ class FuelTrackerService:
         calls_used: dict[str, int] = {}
         client = self._get_http_client()
 
-        # 1. HERE Fuel Prices v3 (1 call, atomically reserved, remote scope)
+        # 1. HERE Fuel Prices v3 (disabled by default via FUEL_HERE_ENABLED=false)
         here = self.providers.get("here_fuel")
-        if here and here.is_configured():
+        if self.settings.here_enabled and here and here.is_configured():
             ok, _, month, day = self._reserve_for_provider(here, 1)
             if ok:
                 res = await here.fetch(lat, lon, radius_m, client=client)
@@ -995,7 +1008,10 @@ class FuelTrackerService:
         async with self._refresh_lock:
             if manual:
                 self._last_manual_refresh = time.monotonic()
-            targets = providers or ["here_fuel", "google_places", "bensinstation_nu", "tomtom_places"]
+            default_targets = ["google_places", "bensinstation_nu", "tomtom_places"]
+            if self.settings.here_enabled:
+                default_targets.insert(0, "here_fuel")
+            targets = providers or default_targets
             results: dict[str, Any] = {}
             any_stations_ok = False
             for name in targets:
@@ -2139,6 +2155,8 @@ class FuelTrackerService:
         usage = self.db.get_usage_summary()
         out = []
         for name, prov in self.providers.items():
+            if name == "here_fuel" and not self.settings.here_enabled:
+                continue
             u = usage.get(name, {})
             used = int(u.get("month_calls", 0))
             limit, _ = self.effective_provider_budget(prov)
@@ -2377,7 +2395,7 @@ class FuelTrackerService:
         here = self.providers.get("here_fuel")
         seen: dict[str, dict[str, Any]] = {}
         calls = 0
-        if here and here.is_configured():
+        if self.settings.here_enabled and here and here.is_configured():
             for plat, plon in points:
                 ok, _, month, day = self._reserve_for_provider(here, 1)
                 if not ok:
@@ -2412,8 +2430,21 @@ class FuelTrackerService:
                         }
         items = list(seen.values())
         items.sort(key=lambda x: x["prices"].get("bensin_95") or x["prices"].get("diesel") or 999)
+        if not self.settings.here_enabled:
+            return {
+                "ok": True,
+                "here_enabled": False,
+                "from": start["label"],
+                "to": end["label"],
+                "route_km": route_km,
+                "route_distance_source": route_source,
+                "coverage_note": "Live route corridor pump prices are disabled while HERE Fuel Prices is turned off.",
+                "here_calls": 0,
+                "stations": [],
+            }
         return {
             "ok": True,
+            "here_enabled": True,
             "from": start["label"],
             "to": end["label"],
             "route_km": route_km,
@@ -2458,7 +2489,7 @@ class FuelTrackerService:
         self.last_scheduler_tick = utcnow_iso()
         try:
             due = []
-            if not self._is_provider_fresh("here_fuel", 3 * 3600):
+            if self.settings.here_enabled and not self._is_provider_fresh("here_fuel", 3 * 3600):
                 due.append("here_fuel")
             if not self._is_provider_fresh("google_places", 3 * 3600):
                 due.append("google_places")
@@ -2489,7 +2520,8 @@ class FuelTrackerService:
                 cfg = self.get_user_settings()
 
                 if (
-                    now - last_here >= max(900, int(cfg["here_poll_interval_s"]))
+                    self.settings.here_enabled
+                    and now - last_here >= max(900, int(cfg["here_poll_interval_s"]))
                     and now >= self._next_retry_at.get("here_fuel", 0.0)
                 ):
                     last_here = now
