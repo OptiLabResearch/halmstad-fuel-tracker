@@ -291,6 +291,7 @@ function initMap(originLat = 56.6525, originLon = 12.7422) {
   L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
     maxZoom: 18,
     attribution: "&copy; OpenStreetMap",
+    referrerPolicy: "strict-origin-when-cross-origin",
   }).addTo(state.map);
   state.originMarker = L.circleMarker([originLat, originLon], {
     radius: 7,

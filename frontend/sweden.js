@@ -133,6 +133,7 @@
       L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
         maxZoom: 12,
         attribution: "&copy; OpenStreetMap",
+        referrerPolicy: "strict-origin-when-cross-origin",
       }).addTo(seState.map);
     }
     setTimeout(() => seState.map.invalidateSize(), 100);
