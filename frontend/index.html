@@ -13,7 +13,7 @@
   <meta name="theme-color" content="#0f766e" />
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
   <link rel="stylesheet" href="./static/styles.css?v=14" />
-  <link rel="stylesheet" href="./static/ownership.css?v=1" />
+  <link rel="stylesheet" href="./static/ownership.css?v=2" />
 </head>
 <body>
   <div class="app-shell" id="appShell">
@@ -150,8 +150,14 @@
       <main class="shell-content">
         <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
 
-        <!-- OVERVIEW VIEW -->
+        <!-- OVERVIEW VIEW (Sub-tabs: Local | Sweden) -->
         <section id="view-overview" class="view active">
+          <div class="subtabs" id="ovSubtabs" role="tablist" aria-label="Overview scope">
+            <button type="button" class="subtab active" data-ov-tab="local" role="tab" aria-selected="true">Local</button>
+            <button type="button" class="subtab" data-ov-tab="sweden" role="tab" aria-selected="false">Sweden</button>
+          </div>
+
+          <div id="ov-pane-local" class="subpane active">
           <!-- Concise Fuel Consumption, Ownership & Quick Actions strip -->
           <div class="ov-quick-bar" id="ovQuickBar">
             <button type="button" class="ov-mini-card" data-nav-view="log">
@@ -291,6 +297,111 @@
               <span class="muted-sm">Reference baseline · bensinstation.nu</span>
             </div>
             <div class="chain-grid" id="chainGrid"></div>
+          </div>
+          </div><!-- /ov-pane-local -->
+
+          <!-- SWEDEN NATIONWIDE OVERVIEW PANE -->
+          <div id="ov-pane-sweden" class="subpane">
+            <div class="card own-filter-bar">
+              <div class="fuel-pills" id="seFuelPills" role="tablist" aria-label="Fuel type for Sweden">
+                <button type="button" class="pill active" data-se-fuel="bensin_95">95 / E10</button>
+                <button type="button" class="pill" data-se-fuel="diesel">Diesel</button>
+                <button type="button" class="pill" data-se-fuel="bensin_98">98</button>
+                <button type="button" class="pill" data-se-fuel="e85">E85</button>
+                <button type="button" class="pill" data-se-fuel="hvo100">HVO100</button>
+              </div>
+              <div class="filters">
+                <span class="muted-sm" id="seCoverageMeta">Loading Sweden catalog…</span>
+                <button type="button" class="btn btn-ghost btn-sm" id="seOpenHistoryBtn">Market History →</button>
+              </div>
+            </div>
+
+            <div class="kpi-grid se-nat-grid" id="seNatKpis"></div>
+
+            <div class="split-layout se-split" style="margin-bottom:14px">
+              <div class="card map-card">
+                <div class="card-head" style="padding:6px 8px 4px;margin-bottom:4px">
+                  <h2 class="card-title">21 Counties Map</h2>
+                  <span class="muted-sm">Click a county to inspect</span>
+                </div>
+                <div id="seMap" class="map-container" style="min-height:400px" aria-label="Sweden counties map"></div>
+                <div class="se-map-legend">
+                  <span><i class="dot" style="background:#059669"></i>Reported/Est.</span>
+                  <span><i class="dot" style="background:#d97706"></i>Last known</span>
+                  <span><i class="dot" style="background:#64748b"></i>National ref.</span>
+                </div>
+              </div>
+
+              <div class="card">
+                <div class="card-head">
+                  <div>
+                    <h2 class="card-title">Regional Comparison</h2>
+                    <span class="muted-sm" id="seRegTableMeta">21 counties · 290 municipalities</span>
+                  </div>
+                  <div class="unit-toggle" id="seScopeToggle" role="group" aria-label="Regional level">
+                    <button type="button" class="active" data-se-scope="regions">Counties (21)</button>
+                    <button type="button" data-se-scope="municipalities">Municipalities (290)</button>
+                  </div>
+                </div>
+                <div class="filters" style="margin-bottom:8px">
+                  <input type="text" id="seRegSearch" placeholder="Search county or municipality…" style="flex:1;min-width:160px" aria-label="Search county or municipality" />
+                  <select id="seRegCountyFilter" class="hidden" aria-label="Filter by county"><option value="">All counties</option></select>
+                  <select id="seRegSort" aria-label="Sort regions">
+                    <option value="name">Sort: Name</option>
+                    <option value="price">Sort: Lowest price</option>
+                    <option value="coverage">Sort: Most priced</option>
+                    <option value="stations">Sort: Most stations</option>
+                  </select>
+                </div>
+                <div class="table-wrap" style="max-height:360px">
+                  <table class="station-table">
+                    <thead>
+                      <tr>
+                        <th>Region / Municipality</th>
+                        <th class="num">Price</th>
+                        <th class="num">vs Nat.</th>
+                        <th class="num">Coverage</th>
+                        <th>Source</th>
+                      </tr>
+                    </thead>
+                    <tbody id="seRegRows"></tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+
+            <div class="card" id="seStationsCard">
+              <div class="card-head">
+                <div>
+                  <h2 class="card-title" id="seStationsTitle">Stations in Sweden</h2>
+                  <span class="muted-sm" id="seStationsMeta">Select a county or municipality above, or search directly.</span>
+                </div>
+                <div class="filters">
+                  <input type="text" id="seStationSearch" placeholder="Search station or brand…" style="width:185px" aria-label="Search Swedish stations" />
+                  <button type="button" class="btn btn-primary btn-sm" id="seRefreshLiveBtn" disabled title="Fetch live pump prices for selected county or municipality (1 HERE API call)">Refresh live prices</button>
+                </div>
+              </div>
+              <div id="seRefreshBanner" class="muted-sm" style="margin-bottom:8px"></div>
+              <div class="own-table-wrap">
+                <table class="station-table">
+                  <thead>
+                    <tr>
+                      <th>Station</th>
+                      <th>Municipality</th>
+                      <th>Fuels</th>
+                      <th class="num">Price</th>
+                      <th>Quality / Source</th>
+                    </tr>
+                  </thead>
+                  <tbody id="seStationRows">
+                    <tr><td colspan="5" class="empty-cell">Select a county or municipality to browse stations.</td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <p class="footnote" id="seAttribution">
+                Stations: © OpenStreetMap contributors (ODbL) · Boundaries: SCB / Lantmäteriet via okfse/sweden-geojson · National avg: EU Weekly Oil Bulletin (CC BY 4.0). National averages are never labeled as municipal averages.
+              </p>
+            </div>
           </div>
         </section>
 
@@ -1229,7 +1340,44 @@
             </form>
           </div>
 
-          <h3 style="margin:4px 0 10px;font-size:12px;font-weight:700;color:var(--text-muted);text-transform:uppercase;letter-spacing:0.05em">Data Sources &amp; API Quotas</h3>
+          <h3 style="margin:4px 0 10px;font-size:12px;font-weight:700;color:var(--text-muted);text-transform:uppercase;letter-spacing:0.05em">Data Sources &amp; API Usage</h3>
+          <div class="card" style="margin-bottom:14px" id="dsBudgetsCard">
+            <div class="card-head">
+              <div>
+                <h2 class="card-title">API Budgets &amp; Nationwide Controls</h2>
+                <span class="muted-sm">Strict zero-additional-cost defaults · Hard limits auto-suspend calls before caps are exceeded</span>
+              </div>
+              <button type="button" class="btn btn-ghost btn-sm" id="dsSyncOsmBtn">Sync OSM Stations (1 req)</button>
+            </div>
+            <div class="own-table-wrap" style="margin-bottom:12px">
+              <table class="station-table">
+                <thead>
+                  <tr>
+                    <th>Source</th>
+                    <th class="num">Today</th>
+                    <th class="num">Month</th>
+                    <th class="num">Remaining</th>
+                    <th class="num">Est. Cost</th>
+                    <th>Status / Notes</th>
+                  </tr>
+                </thead>
+                <tbody id="dsUsageRows"></tbody>
+              </table>
+            </div>
+            <form id="dsSettingsForm" class="form-grid" style="align-items:end">
+              <label class="field"><span>HERE daily cap</span><input type="number" id="dsHereDaily" min="0" max="500" /></label>
+              <label class="field"><span>HERE monthly cap</span><input type="number" id="dsHereMonthly" min="0" max="10000" /></label>
+              <label class="field"><span>Google monthly cap</span><input type="number" id="dsGoogleMonthly" min="0" max="5000" /></label>
+              <label class="field"><span>Region cache TTL (h)</span><input type="number" id="dsTtlHours" min="1" max="168" /></label>
+              <label class="checkbox-row" style="grid-column:1 / -2">
+                <input type="checkbox" id="dsDailySweep" />
+                <span>Enable daily 9-tile Sweden HERE sweep (270 calls/mo) — <strong>keep OFF unless your HERE plan covers Fuel Prices free of charge</strong></span>
+              </label>
+              <button type="submit" class="btn btn-primary btn-sm">Save budgets</button>
+            </form>
+          </div>
+
+          <h3 style="margin:4px 0 10px;font-size:12px;font-weight:700;color:var(--text-muted);text-transform:uppercase;letter-spacing:0.05em">Provider Health</h3>
           <div class="providers-grid" id="providersGrid"></div>
         </section>
       </main>
@@ -1443,6 +1591,7 @@
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js" crossorigin=""></script>
   <script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-annotation@3.1.0/dist/chartjs-plugin-annotation.min.js" crossorigin=""></script>
   <script src="./static/app.js?v=14"></script>
-  <script src="./static/ownership.js?v=1"></script>
+  <script src="./static/ownership.js?v=2"></script>
+  <script src="./static/sweden.js?v=1"></script>
 </body>
 </html>

@@ -983,3 +983,67 @@
 .toast {
   z-index: 1700 !important;
 }
+
+/* ==== SWEDEN NATIONWIDE COVERAGE ==== */
+.se-nat-grid {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+
+@media (max-width: 1120px) {
+  .se-nat-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 640px) {
+  .se-nat-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.se-map-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 8px 10px 2px;
+  font-size: 11.5px;
+  color: var(--text-muted);
+}
+
+.se-map-legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.q-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 10.5px;
+  font-weight: 600;
+  padding: 2px 7px;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+
+.q-reported { background: var(--cheap-bg); color: var(--cheap); }
+.q-estimated { background: rgba(16, 185, 129, 0.14); color: var(--accent); border: 1px dashed var(--accent); }
+.q-last_known { background: var(--mid-bg); color: var(--mid); }
+.q-chain_reference { background: rgba(37, 99, 235, 0.12); color: #2563eb; }
+.q-national_reference { background: var(--surface-subtle); color: var(--text-muted); border: 1px solid var(--border); }
+.q-unavailable { background: var(--high-bg); color: var(--high); }
+
+.se-row-selected {
+  background: var(--accent-soft) !important;
+}
+
+.se-split {
+  grid-template-columns: minmax(310px, 0.9fr) minmax(380px, 1.35fr);
+}
+
+@media (max-width: 1024px) {
+  .se-split {
+    grid-template-columns: 1fr;
+  }
+}

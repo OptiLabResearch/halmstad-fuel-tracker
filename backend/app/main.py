@@ -25,6 +25,7 @@ from .fuel_log import normalize_fill_up
 from .models import FUEL_TYPES
 from .net import OutboundPolicyError
 from .ownership_api import build_ownership_router
+from .sweden_api import build_sweden_router
 from .receipt_ocr import OcrError, check_ocr_rate_limit, get_ocr_status, scan_fuel_images
 from .service import FuelTrackerService
 from .vehicles import compute_detour_check
@@ -996,6 +997,7 @@ def create_app(
         )
 
     application.include_router(build_ownership_router(svc, require_admin))
+    application.include_router(build_sweden_router(svc, require_admin))
 
     if FRONTEND_DIR.exists():
         application.mount("/static", StaticFiles(directory=str(FRONTEND_DIR)), name="static")

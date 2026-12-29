@@ -45,6 +45,11 @@ Tailscale Serve (/fuel/) -> FastAPI (8792) -> SQLite WAL (data/fuel_tracker.db)
 - `/api/backup/full.zip` exports both a consistent SQLite online backup and `/app/data/receipts/`.
 - `backend/data/insurance_benchmarks.json` stores sourced, publicly published Swedish insurance averages (Compricer, Hedvig, Zmarta) with zero invented pricing coefficients.
 
+## Nationwide Swedish Fuel Price Coverage (`sweden_geo.py`, `sweden_coverage.py`, `sweden_api.py`)
+- **Open station directory:** ~3,415 Swedish `amenity=fuel` stations imported from OpenStreetMap Overpass (ODbL) into `se_stations`, mapped offline via pure-Python ray-casting point-in-polygon against bundled SCB/OKFSE GeoJSON (`swedish_regions.geojson`: 21 counties, `swedish_municipalities.geojson`: 290 municipalities).
+- **6-tier honest price resolution:** `reported`, `last_known`, `estimated` (only when `>= 3` recent `<= 48h` observations from `>= 2` distinct stations), `chain_reference`, `national_reference` (EU WOB), `unavailable`.
+- **Budget guard:** On-demand HERE Fuel v3 `bbox` queries (max 400 km × 400 km, `limit=2500`, `countryCode=SWE` filter) with TTL deduplication (`se_refresh_log`) and hard daily + monthly caps that auto-suspend calls before limits are exceeded. Scheduled 9-tile Sweden daily sweep (`270 calls/mo`) defaults to **OFF**.
+
 ## Core Engines
 1. **Station Matching (`matcher.py`):** Exact provider ID match first, then brand + proximity (`<= 180 m`) / address match. Active DB cropped to `<= 25 km` from Halmstad center.
 2. **Discount Engine (`discounts.py`):** Evaluates active memberships, cards, `Europe/Stockholm` campaign dates, rolling 90-day Circle K tiers (`0.15 / 0.20 / 0.25 kr/l`), welcome fills, INGO free litres, Tanka redeemable bonus, and separate OKQ8 annual cashback (never double-counted with CarPay).

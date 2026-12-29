@@ -30,6 +30,7 @@ from .models import FUEL_TYPES, PriceObservation, ProviderFetchResult, utcnow_is
 from .net import OutboundPolicyError, read_limited_text, safe_error_label, url_host_label, validate_outbound_url
 from .ownership_db import OwnershipDB
 from .providers.base import FuelProvider
+from .sweden_coverage import SwedenCoverageDB
 from .providers.benchmark_history import sync_eu_wob_d1, sync_macro_context, sync_okq8_b2b
 from .providers.bensinstation_nu import BensinstationNuProvider
 from .providers.google_places import GooglePlacesProvider, build_search_circles
@@ -183,6 +184,7 @@ class FuelTrackerService:
         self._seed_discount_rules()
         self._ensure_vehicle_catalog_loaded()
         self.ownership_db = OwnershipDB(self.db)
+        self.sweden_db = SwedenCoverageDB(self.db)
         if self.settings.seed_sample_data:
             self._seed_sample_fill_ups()
 
