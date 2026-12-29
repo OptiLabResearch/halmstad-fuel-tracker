@@ -104,7 +104,7 @@ Copy `.env.example` to `.env` and customize as needed. All variables have safe d
 | --- | --- | --- |
 | `FUEL_BIND_ADDR` | `127.0.0.1` | Host interface to bind (`0.0.0.0` for LAN access — consider `FUEL_ADMIN_TOKEN`). |
 | `FUEL_PORT` | `8792` | Host port mapped to container port `8792`. |
-| `FUEL_ROOT_PATH` | *(empty)* | Set e.g. `/fuel` when mounted under a reverse-proxy subpath. |
+| `FUEL_ROOT_PATH` | *(empty)* | Set e.g. `/fuel` when mounted under a reverse-proxy subpath. Configure Uvicorn with the same `UVICORN_ROOT_PATH` when the proxy strips that prefix. |
 | `FUEL_ADMIN_TOKEN` | *(empty)* | Optional owner password. When configured, the browser prompts for username `tankkoll` and this password. Automation can use the same value as a bearer token. Use HTTPS for remote access. |
 | `FUEL_ALLOWED_ORIGINS` | *(empty)* | Optional comma-separated CORS origins (not needed for same-origin UI). |
 | `FUEL_ORIGIN_LABEL` | `Halmstad` | Default home location label. |
@@ -181,7 +181,7 @@ Schema migrations run automatically on startup without overwriting your fill-ups
 
 ## Reverse Proxy & HTTPS
 
-All frontend asset and API requests use **relative paths** (`./static/...`, `./api/...`), so TankKoll runs cleanly at `/` or behind a subpath like `/fuel/` (set `FUEL_ROOT_PATH=/fuel`).
+All frontend asset and API requests use **relative paths** (`./static/...`, `./api/...`), so TankKoll runs cleanly at `/` or behind a subpath like `/fuel/` (set both `FUEL_ROOT_PATH=/fuel` and `UVICORN_ROOT_PATH=/fuel` in the container when the proxy strips the prefix).
 
 HTTPS is **required** by browsers for the **Use my current location** GPS button (localhost is also allowed).
 
